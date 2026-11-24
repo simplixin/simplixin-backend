@@ -1,0 +1,8 @@
+.git/
+.env
+.env.*
+target/
+*.log
+# Local development-only files. Render builds from Dockerfile, not these.
+compose.dev.yml
+Dockerfile.dev

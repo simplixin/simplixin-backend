@@ -1,0 +1,32 @@
+services:
+  app:
+    container_name: simplixn
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      ["8000:8000"]
+    environment:
+      DATABASE_URL: postgres://user:password@db:5432/simplixin_api
+  db:
+    image: supabase/postgres:15.8.1.085
+    container_name: db
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: simplixin_api
+    healthcheck:
+      test: ["CMD-SHELL", "PGPASSWORD=$$POSTGRES_PASSWORD psql -h localhost -U $$POSTGRES_USER -d $$POSTGRES_DB -c 'SELECT 1' >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    volumes:
+     - postgres_data:/var/lib/postgresql/data
+
+volumes:
+  postgres_data:

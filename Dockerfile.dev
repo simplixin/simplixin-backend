@@ -1,0 +1,6 @@
+FROM mirror.gcr.io/library/debian:trixie-slim
+WORKDIR /app
+COPY target/release/simplixin .
+COPY templates ./templates
+EXPOSE 8000
+CMD ["./simplixin"]

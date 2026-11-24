@@ -1,0 +1,11 @@
+services:
+  app:
+    container_name: simplixn
+    build: .
+    ports:
+      - "8000:8000"
+    # DATABASE_URL (direct/unpooled) is used for migrations;
+    # DATABASE_URL_POOLED is used for normal traffic. Both come from .env.
+    env_file:
+      - .env
+    restart: unless-stopped

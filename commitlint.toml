@@ -27,7 +27,7 @@ applicable = "always"
 value = [
   "auth", "api", "db", "neon", "mcp", "jobs", "brands", "media", "email",
   "compose", "docs", "hooks", "render", "templates", "deps", "frontend-wiring",
-  "provider", "sdk",
+  "provider", "sdk", "scripts",
 ]
 
 [rules.scope-case]

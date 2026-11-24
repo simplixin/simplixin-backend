@@ -1,0 +1,967 @@
+# Simplixin API — request collection
+# VS Code REST Client / JetBrains HTTP Client syntax.
+# Run top-to-bottom: register or login sets @token, /me sets @workspaceId.
+# Most /v1 routes need `Authorization: Bearer <token>` and optionally
+# `x-simplixin-workspace` to select among workspaces you belong to.
+
+@baseurl = http://127.0.0.1:8000
+@email = mohaazizz01@gmail.com
+@password = password
+@displayName = Mohammed Abdalaziz
+@token = eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyNmUzNGEwMy0yNDM2LTRmMWItODBhNC01NTBjMWEwMTI4MTUiLCJlbWFpbCI6Im1vaGFheml6ejAxQGdtYWlsLmNvbSIsImlhdCI6MTc5NTQxODQ1OCwiZXhwIjoxNzk1NDIyMDU4LCJ0eXAiOiJhY2Nlc3MifQ.oWrRlAtcZa7462TIaHM1x4-MN_3A3TiSPUoIw4oItko
+@workspaceId = dc68187c-6ac5-4074-b950-80392b370c8e
+@otherId = 00000000-0000-0000-0000-000000000000
+
+### 0. Root
+GET {{baseurl}}/
+
+### 0.1 Health (liveness)
+GET {{baseurl}}/health
+
+### 0.2 Ready (database check)
+GET {{baseurl}}/ready
+
+### 0.3 OpenAPI document
+GET {{baseurl}}/openapi.json
+
+### 0.4 Frontend page-data envelope (usePageResource contract)
+GET {{baseurl}}/v1/page?path=/posts
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## AUTH
+## ---------------------------------------------------------------------------
+
+### 1. Register (sets @token and @workspaceId from the response)
+POST {{baseurl}}/v1/auth/register
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "name": "{{displayName}}"
+}
+
+> {%
+  client.global.set("token", response.body.access_token);
+  if (response.body.user && response.body.user.memberships && response.body.user.memberships.length) {
+    client.global.set("workspaceId", response.body.user.memberships[0].workspace_id);
+  }
+%}
+
+### 2. Login (also sets @token and @workspaceId)
+POST {{baseurl}}/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+# > {%
+#   client.global.set("token", response.body.access_token);
+#   if (response.body.user && response.body.user.memberships && response.body.user.memberships.length) {
+#     client.global.set("workspaceId", response.body.user.memberships[0].workspace_id);
+#   }
+# %}
+
+### 3. Refresh (use the refresh_token from register/login)
+POST {{baseurl}}/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refresh_token": "d5fb0a9f08534ed9ab95b6e5ebfb49128c924cb763b14e1faea93a3972e1335e"
+}
+
+### 4. Logout / revoke refresh session
+POST {{baseurl}}/v1/auth/logout
+Content-Type: application/json
+
+{
+  "refresh_token": "PASTE_REFRESH_TOKEN_HERE"
+}
+
+### 5. Current user, profile, memberships (sets @workspaceId)
+GET {{baseurl}}/v1/auth/me
+Authorization: Bearer {{token}}
+
+> {%
+  if (response.body.memberships && response.body.memberships.length) {
+    client.global.set("workspaceId", response.body.memberships[0].workspace_id);
+  }
+%}
+
+### 6. Verify email (token comes from the verification email link)
+POST {{baseurl}}/v1/auth/verify-email
+Content-Type: application/json
+
+{
+  "token": "abe7917159134e22a4a0b149f9389f23f31cfcaf1c024d598bcba57a43aabc9a"
+}
+
+### 7. Resend verification email
+POST {{baseurl}}/v1/auth/resend-verification
+Content-Type: application/json
+
+{
+  "email": "{{email}}"
+}
+
+### 8. Forgot password
+POST {{baseurl}}/v1/auth/forgot-password
+Content-Type: application/json
+
+{
+  "email": "{{email}}"
+}
+
+### 9. Reset password (token comes from the reset email link)
+POST {{baseurl}}/v1/auth/reset-password
+Content-Type: application/json
+
+{
+  "token": "PASTE_RESET_TOKEN_HERE",
+  "password": "NewPassword123!"
+}
+
+### 10. OAuth redirect (google | github) — callback is a 501 stub
+GET {{baseurl}}/v1/auth/oauth/google
+
+### 11. OAuth callback placeholder (501)
+GET {{baseurl}}/v1/auth/oauth/google/callback?code=CODE&state=STATE
+
+### 12. Get profile
+GET {{baseurl}}/v1/profile
+Authorization: Bearer {{token}}
+
+### 13. Patch profile
+PATCH {{baseurl}}/v1/profile
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "display_name": "Renamed User",
+  "timezone": "Africa/Cairo",
+  "locale": "en"
+}
+
+## ---------------------------------------------------------------------------
+## WORKSPACES / MEMBERS / INVITATIONS
+## ---------------------------------------------------------------------------
+
+### 20. List workspaces
+GET {{baseurl}}/v1/workspaces
+Authorization: Bearer {{token}}
+
+### 21. Create workspace
+POST {{baseurl}}/v1/workspaces
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Second Workspace",
+  "timezone": "UTC"
+}
+
+### 22. Get workspace
+GET {{baseurl}}/v1/workspaces/{{workspaceId}}
+Authorization: Bearer {{token}}
+
+### 23. Update workspace
+PATCH {{baseurl}}/v1/workspaces/{{workspaceId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Renamed Workspace",
+  "timezone": "UTC",
+  "settings": {}
+}
+
+### 24. List workspace members
+GET {{baseurl}}/v1/workspaces/{{workspaceId}}/members
+Authorization: Bearer {{token}}
+
+### 25. Change a member's role
+PATCH {{baseurl}}/v1/workspaces/{{workspaceId}}/members/{{otherId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "role": "admin",
+  "requires_approval": false
+}
+
+### 26. Invite by email
+POST {{baseurl}}/v1/workspaces/{{workspaceId}}/invites
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "email": "altahr0124@gmail.com",
+  "role": "member",
+  "requires_approval": false
+}
+
+### 27. Cancel an invitation
+DELETE {{baseurl}}/v1/workspaces/{{workspaceId}}/invites/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 28. Delete workspace (cannot delete your last one)
+DELETE {{baseurl}}/v1/workspaces/{{workspaceId}}
+Authorization: Bearer {{token}}
+
+### 29. Organization subscription (id = organization_id from /v1/workspaces)
+GET {{baseurl}}/v1/workspaces/{{workspaceId}}/subscription
+Authorization: Bearer {{token}}
+
+### 30. Public invitation preview (token from the invite email link)
+GET {{baseurl}}/v1/invitations/PASTE_INVITE_TOKEN_HERE
+
+### 31. Accept invitation
+POST {{baseurl}}/v1/invitations/PASTE_INVITE_TOKEN_HERE/accept
+Authorization: Bearer {{token}}
+
+### 32. Decline invitation
+POST {{baseurl}}/v1/invitations/PASTE_INVITE_TOKEN_HERE/decline
+
+## ---------------------------------------------------------------------------
+## BRANDS (= Zernio profiles; one brand per profile, many brands per workspace)
+## ---------------------------------------------------------------------------
+
+### 33. List brands (with account_count)
+GET {{baseurl}}/v1/brands
+Authorization: Bearer {{token}}
+
+### 34. Sync brands and accounts from Zernio profiles
+# Returns {brands, accounts, skipped_profiles, multi_brand, reason}.
+# Individuals import only the default profile; agencies import all profiles.
+POST {{baseurl}}/v1/brands/sync
+Authorization: Bearer {{token}}
+
+### 35. Get a brand
+GET {{baseurl}}/v1/brands/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 36. Social accounts belonging to a brand
+GET {{baseurl}}/v1/brands/{{otherId}}/accounts
+Authorization: Bearer {{token}}
+
+### 37. Create a brand manually (blocked beyond the first unless `multiple_brands`)
+POST {{baseurl}}/v1/brands
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Second Brand",
+  "website": "https://example.test",
+  "description": "Agency client brand",
+  "tone": "calm",
+  "primary_color": "#0ea5e9",
+  "metadata": {}
+}
+
+### 38. Update a brand
+PATCH {{baseurl}}/v1/brands/{{otherId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Renamed Brand",
+  "tone": "playful"
+}
+
+### 39. Delete a brand (cannot delete the last one)
+DELETE {{baseurl}}/v1/brands/{{otherId}}
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## GENERIC WORKSPACE-SCOPED CRUD
+# Each collection supports GET/POST on the collection and GET/PATCH/DELETE on /{id}.
+# workspace_id is derived from the token; do not send it.
+## ---------------------------------------------------------------------------
+
+### 40. Labels — list
+GET {{baseurl}}/v1/labels
+Authorization: Bearer {{token}}
+
+### 41. Labels — create
+POST {{baseurl}}/v1/labels
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "urgent",
+  "color": "#22c55e"
+}
+
+### 42. Labels — get
+GET {{baseurl}}/v1/labels/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 43. Labels — update
+PATCH {{baseurl}}/v1/labels/{{otherId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "high-priority",
+  "color": "#ef4444"
+}
+
+### 44. Labels — delete
+DELETE {{baseurl}}/v1/labels/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 45. Signatures — list / create
+GET {{baseurl}}/v1/signatures
+Authorization: Bearer {{token}}
+
+### 46. Signatures — create
+POST {{baseurl}}/v1/signatures
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "default",
+  "content": "Sent with Simplixin"
+}
+
+### 47. Idea stages — list
+GET {{baseurl}}/v1/idea-stages
+Authorization: Bearer {{token}}
+
+### 48. Idea stages — create
+POST {{baseurl}}/v1/idea-stages
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "backlog",
+  "position": 3,
+  "color": "#a855f7"
+}
+
+### 49. Ideas — list
+GET {{baseurl}}/v1/ideas
+Authorization: Bearer {{token}}
+
+### 50. Ideas — create
+POST {{baseurl}}/v1/ideas
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Autumn campaign idea",
+  "body": "Draft outline for the autumn launch.",
+  "status": "draft"
+}
+
+### 51. Templates — list
+GET {{baseurl}}/v1/templates
+Authorization: Bearer {{token}}
+
+### 52. Templates — create
+POST {{baseurl}}/v1/templates
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "title": "Launch thread",
+  "body": "We're excited to announce...",
+  "visibility": "workspace"
+}
+
+### 53. Feeds — list
+GET {{baseurl}}/v1/feeds
+Authorization: Bearer {{token}}
+
+### 54. Feeds — create (url_hash is required by the schema)
+POST {{baseurl}}/v1/feeds
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://example.com/feed.xml",
+  "url_hash": "REPLACE_WITH_SHA256_HEX_OF_URL",
+  "format": "rss"
+}
+
+### 55. Feed collections — list / create
+GET {{baseurl}}/v1/feed-collections
+Authorization: Bearer {{token}}
+
+### 56. Feed items — list
+GET {{baseurl}}/v1/feed-items
+Authorization: Bearer {{token}}
+
+### 57. Repurposing workflows — list
+GET {{baseurl}}/v1/repurposes
+Authorization: Bearer {{token}}
+
+### 58. Repurposing workflows — create (requires a social account id)
+POST {{baseurl}}/v1/repurposes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "source_account_id": "{{otherId}}",
+  "source_format": "video",
+  "publish_mode": "draft",
+  "destinations": []
+}
+
+### 59. Posts — list
+GET {{baseurl}}/v1/posts
+Authorization: Bearer {{token}}
+
+### 60. Posts — create (requires a social account id and provider code)
+POST {{baseurl}}/v1/posts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "provider_code": "zernio",
+  "social_account_id": "{{otherId}}",
+  "content": "Hello from Simplixin",
+  "status": "draft"
+}
+
+### 61. Social accounts — list
+GET {{baseurl}}/v1/social-accounts
+Authorization: Bearer {{token}}
+
+### 62. Social accounts — create (requires a social connection id)
+POST {{baseurl}}/v1/social-accounts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "connection_id": "{{otherId}}",
+  "provider_code": "zernio",
+  "platform": "x",
+  "external_account_id": "remote-account-123"
+}
+
+### 63. Inbox conversations — list
+GET {{baseurl}}/v1/inbox/conversations
+Authorization: Bearer {{token}}
+
+### 64. Inbox messages — list
+GET {{baseurl}}/v1/inbox/messages
+Authorization: Bearer {{token}}
+
+### 65. Ad campaigns — list
+GET {{baseurl}}/v1/ads/campaigns
+Authorization: Bearer {{token}}
+
+### 66. Outbound webhooks — list
+GET {{baseurl}}/v1/webhooks
+Authorization: Bearer {{token}}
+
+### 67. Outbound webhooks — create
+POST {{baseurl}}/v1/webhooks
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "endpoint": "https://example.com/hooks/simplixin",
+  "events": ["post.published", "post.failed"]
+}
+
+### 68. Webhook delivery logs — list
+GET {{baseurl}}/v1/webhook-logs
+Authorization: Bearer {{token}}
+
+### 69. Jobs — list
+GET {{baseurl}}/v1/jobs
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## PUBLISHING
+## ---------------------------------------------------------------------------
+
+### 70. Publish a post (idempotent; 429 defers to R2)
+POST {{baseurl}}/v1/posts/{{otherId}}/publish
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "idempotency_key": "publish-key-001"
+}
+
+### 71. Approve a post
+POST {{baseurl}}/v1/posts/{{otherId}}/approve
+Authorization: Bearer {{token}}
+
+### 72. Reject a post
+POST {{baseurl}}/v1/posts/{{otherId}}/reject
+Authorization: Bearer {{token}}
+
+### 73. Reschedule a post
+PATCH {{baseurl}}/v1/posts/{{otherId}}/schedule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "scheduled_at": "2026-12-01T10:00:00Z"
+}
+
+### 74. Stored provider events for a post
+GET {{baseurl}}/v1/posts/{{otherId}}/events
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## MEDIA (R2) — requires R2_* env vars, otherwise 503
+## ---------------------------------------------------------------------------
+
+### 80. Presign an upload
+POST {{baseurl}}/v1/media/presign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "upload",
+  "object_key": "images/photo.png",
+  "content_type": "image/png"
+}
+
+### 81. Presign a download
+POST {{baseurl}}/v1/media/presign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "download",
+  "object_key": "images/photo.png"
+}
+
+### 82. Presign a multipart part
+POST {{baseurl}}/v1/media/presign
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "part",
+  "object_key": "videos/clip.mp4",
+  "upload_id": "PASTE_UPLOAD_ID_HERE",
+  "part_number": 1
+}
+
+### 83. Multipart — start
+POST {{baseurl}}/v1/media/multipart
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "start",
+  "object_key": "videos/clip.mp4",
+  "content_type": "video/mp4"
+}
+
+### 84. Multipart — complete
+POST {{baseurl}}/v1/media/multipart
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "complete",
+  "object_key": "videos/clip.mp4",
+  "upload_id": "PASTE_UPLOAD_ID_HERE",
+  "parts": [[1, "PASTE_ETAG_HERE"]]
+}
+
+### 85. Multipart — abort
+POST {{baseurl}}/v1/media/multipart
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "action": "abort",
+  "object_key": "videos/clip.mp4",
+  "upload_id": "PASTE_UPLOAD_ID_HERE"
+}
+
+### 86. Media assets — list
+GET {{baseurl}}/v1/media
+Authorization: Bearer {{token}}
+
+### 87. Media assets — create metadata
+POST {{baseurl}}/v1/media
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "bucket": "simplixin-media-private",
+  "object_key": "images/photo.png",
+  "mime_type": "image/png",
+  "visibility": "private"
+}
+
+### 88. Signed download URL for an asset
+GET {{baseurl}}/v1/media/{{otherId}}/download-url
+Authorization: Bearer {{token}}
+
+### 89. Delete an asset (R2 object + metadata)
+DELETE {{baseurl}}/v1/media/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 90. HTTPS-only SSRF-guarded import (enqueues a job)
+POST {{baseurl}}/v1/media/import
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "url": "https://example.com/image.png"
+}
+
+## ---------------------------------------------------------------------------
+## PROVIDERS / CONNECTIONS / ANALYTICS
+## ---------------------------------------------------------------------------
+
+### 100. Provider catalog + capability matrix
+GET {{baseurl}}/v1/providers
+Authorization: Bearer {{token}}
+
+### 101. Connections
+GET {{baseurl}}/v1/connections
+Authorization: Bearer {{token}}
+
+### 102. Start provider OAuth
+POST {{baseurl}}/v1/connections/x/connect
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "redirect_url": "http://localhost:3000/connect/x/finish"
+}
+
+### 103. Disconnect
+DELETE {{baseurl}}/v1/connections/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 104. Provider-specific action (queued job, never fabricated data)
+GET {{baseurl}}/v1/social-accounts/{{otherId}}/pinterest-boards
+Authorization: Bearer {{token}}
+
+### 105. Analytics report from stored data
+GET {{baseurl}}/v1/analytics/report
+Authorization: Bearer {{token}}
+
+### 106. Analytics for one publication
+GET {{baseurl}}/v1/analytics/publications/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 107. Enqueue analytics collection
+POST {{baseurl}}/v1/analytics/collect
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## BILLING / ENTITLEMENTS / API KEYS
+## ---------------------------------------------------------------------------
+
+### 110. Plan catalog (public)
+GET {{baseurl}}/v1/plans
+
+### 111. Subscriptions for your organizations
+GET {{baseurl}}/v1/subscriptions
+Authorization: Bearer {{token}}
+
+### 112. Resolved entitlements for the active workspace
+GET {{baseurl}}/v1/entitlements
+Authorization: Bearer {{token}}
+
+### 112.1 Manually activate a plan (provider-independent)
+# Use plan_code "agency" to pre-grant multiple_brands, mcp, ai_growth, etc.
+POST {{baseurl}}/v1/subscriptions/manual
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "plan_code": "agency"
+}
+
+### 113. Record usage (idempotent)
+POST {{baseurl}}/v1/usage
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "meter": "ai_tokens",
+  "quantity": 100,
+  "idempotency_key": "usage-key-001",
+  "metadata": {}
+}
+
+### 114. Invoices
+GET {{baseurl}}/v1/invoices
+Authorization: Bearer {{token}}
+
+### 115. Payment transactions
+GET {{baseurl}}/v1/payment-transactions
+Authorization: Bearer {{token}}
+
+### 116. List API keys (never returns secrets)
+GET {{baseurl}}/v1/api-keys
+Authorization: Bearer {{token}}
+
+### 117. Create API key (plaintext shown once)
+POST {{baseurl}}/v1/api-keys
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "ci-deploy"
+}
+
+### 118. Revoke API key
+DELETE {{baseurl}}/v1/api-keys/{{otherId}}
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## WEBHOOKS INBOUND / OUTBOUND ACTIONS
+## ---------------------------------------------------------------------------
+
+### 120. Zernio webhook — requires X-Zernio-Signature = HMAC-SHA256 lowercase hex of raw body
+POST {{baseurl}}/v1/webhooks/zernio
+Content-Type: application/json
+X-Zernio-Signature: PASTE_HMAC_SHA256_HEX_HERE
+
+{
+  "id": "evt_001",
+  "type": "post.published",
+  "post_id": "remote-post-123",
+  "workspace_id": "{{workspaceId}}"
+}
+
+### 121. Payment webhook — requires X-Webhook-Signature from private.secrets
+POST {{baseurl}}/v1/payments/webhook
+Content-Type: application/json
+X-Webhook-Signature: PASTE_HMAC_SHA256_HEX_HERE
+
+{
+  "id": "evt_pay_001",
+  "type": "invoice.paid"
+}
+
+### 122. Outbound webhook action (test | rotate-secret | replay) — queued
+POST {{baseurl}}/v1/webhooks/{{otherId}}/test
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## MCP (JSON-RPC 2.0 / Streamable HTTP)
+# Requires the `mcp` entitlement for the active workspace.
+## ---------------------------------------------------------------------------
+
+### 130. MCP initialize
+POST {{baseurl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "method": "initialize",
+  "params": {
+    "protocolVersion": "2024-11-05",
+    "capabilities": {},
+    "clientInfo": {"name": "rest-client", "version": "1.0"}
+  }
+}
+
+### 131. MCP initialized notification
+POST {{baseurl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "method": "notifications/initialized"
+}
+
+### 132. MCP tools/list (92 tools)
+POST {{baseurl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 2,
+  "method": "tools/list",
+  "params": {}
+}
+
+### 133. MCP tools/call — local read
+POST {{baseurl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 3,
+  "method": "tools/call",
+  "params": {
+    "name": "list_workspaces",
+    "arguments": {}
+  }
+}
+
+### 134. MCP tools/call — external side effect (returns a queued job id)
+POST {{baseurl}}/mcp
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "jsonrpc": "2.0",
+  "id": 4,
+  "method": "tools/call",
+  "params": {
+    "name": "collect_analytics",
+    "arguments": {}
+  }
+}
+
+## ---------------------------------------------------------------------------
+## AI / KNOWLEDGE
+## ---------------------------------------------------------------------------
+
+### 140. AI providers
+GET {{baseurl}}/v1/ai/providers
+Authorization: Bearer {{token}}
+
+### 141. AI models
+GET {{baseurl}}/v1/ai/models
+Authorization: Bearer {{token}}
+
+### 142. AI usage records
+GET {{baseurl}}/v1/ai/usage
+Authorization: Bearer {{token}}
+
+### 143. Agents — list
+GET {{baseurl}}/v1/agents
+Authorization: Bearer {{token}}
+
+### 144. Agents — create
+POST {{baseurl}}/v1/agents
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "support-assistant",
+  "description": "Drafts replies for human review"
+}
+
+### 145. Agent detail
+GET {{baseurl}}/v1/agents/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 146. Start an agent session
+POST {{baseurl}}/v1/agents/{{otherId}}/sessions
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{}
+
+### 147. Execute an agent (not_implemented until the provider is wired)
+POST {{baseurl}}/v1/agents/{{otherId}}/execute
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "prompt": "Draft a short recap of this week's posts"
+}
+
+### 148. Agent execution status
+GET {{baseurl}}/v1/agents/executions/{{otherId}}
+Authorization: Bearer {{token}}
+
+### 149. Human approval gate
+POST {{baseurl}}/v1/agents/approvals/{{otherId}}/approve
+Authorization: Bearer {{token}}
+
+### 150. Knowledge sources — list
+GET {{baseurl}}/v1/knowledge/sources
+Authorization: Bearer {{token}}
+
+### 151. Knowledge sources — create
+POST {{baseurl}}/v1/knowledge/sources
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Brand guidelines",
+  "type": "document"
+}
+
+### 152. Knowledge documents — list
+GET {{baseurl}}/v1/knowledge/documents
+Authorization: Bearer {{token}}
+
+### 153. Knowledge documents — create
+POST {{baseurl}}/v1/knowledge/documents
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "source_id": "{{otherId}}",
+  "title": "Tone of voice",
+  "content": "Calm, capable, human."
+}
+
+### 154. Reindex a document (enqueues generate_embeddings)
+POST {{baseurl}}/v1/knowledge/documents/{{otherId}}/reindex
+Authorization: Bearer {{token}}
+
+### 155. Workspace-scoped pgvector search
+# Requires an `embedding` vector whose length equals EMBEDDING_DIMENSIONS (default 1536).
+POST {{baseurl}}/v1/knowledge/search
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "embedding": [0.1, 0.2],
+  "match_count": 5,
+  "source_types": []
+}
+
+## ---------------------------------------------------------------------------
+## JOBS / REALTIME
+## ---------------------------------------------------------------------------
+
+### 160. SSE event stream (use a client that supports streaming; polls realtime_events)
+GET {{baseurl}}/v1/events/stream
+Authorization: Bearer {{token}}
+Accept: text/event-stream
+
+## ---------------------------------------------------------------------------
+## FRONTEND COMPATIBILITY ALIASES
+# The existing frontend's supabaseRequest shim uses these unprefixed paths.
+## ---------------------------------------------------------------------------
+
+### 170. Frontend posts list
+GET {{baseurl}}/posts
+Authorization: Bearer {{token}}
+
+### 171. Frontend ideas list
+GET {{baseurl}}/create/ideas
+Authorization: Bearer {{token}}
+
+### 172. Frontend templates list
+GET {{baseurl}}/create/templates
+Authorization: Bearer {{token}}
+
+### 173. Frontend feeds list
+GET {{baseurl}}/create/feeds
+Authorization: Bearer {{token}}
+
+### 174. Frontend repurposes list
+GET {{baseurl}}/repurposes
+Authorization: Bearer {{token}}
+
+### 175. Frontend media list
+GET {{baseurl}}/media
+Authorization: Bearer {{token}}
+
+### 176. Frontend channels (social accounts) list
+GET {{baseurl}}/channels
+Authorization: Bearer {{token}}

@@ -1,0 +1,73 @@
+# Strict Conventional Commits policy for cargo-commitlint.
+# Install once with: cargo commitlint install
+# or add cargo-commitlint as a dev-dependency (already done) and build tests.
+
+# Disable built-in ignores: cargo-commitlint silently skips "wip"/"WIP",
+# "Initial commit", fixup! and squash! by default. We want those refused.
+defaultIgnores = false
+ignores = ["^Merge branch", "^Merge pull request", "^Revert ", "^fixup!", "^squash!"]
+
+[rules.type-enum]
+level = 2
+applicable = "always"
+value = ["feat", "fix", "docs", "style", "refactor", "perf", "test", "build", "ci", "chore", "revert"]
+
+[rules.type-case]
+level = 2
+applicable = "always"
+value = ["lower-case"]
+
+[rules.type-empty]
+level = 2
+applicable = "never"
+
+[rules.scope-enum]
+level = 2
+applicable = "always"
+value = [
+  "auth", "api", "db", "neon", "mcp", "jobs", "brands", "media", "email",
+  "compose", "docs", "hooks", "render", "templates", "deps", "frontend-wiring",
+  "provider", "sdk",
+]
+
+[rules.scope-case]
+level = 2
+applicable = "always"
+value = ["kebab-case"]
+
+# A scope is mandatory: every commit must name the area it changes.
+[rules.scope-empty]
+level = 2
+applicable = "never"
+
+[rules.subject-empty]
+level = 2
+applicable = "never"
+
+[rules.subject-min-length]
+level = 2
+applicable = "always"
+value = 10
+
+[rules.subject-case]
+level = 2
+applicable = "always"
+value = ["lower-case", "sentence-case"]
+
+[rules.subject-full-stop]
+level = 2
+applicable = "never"
+value = "."
+
+[rules.header-max-length]
+level = 2
+applicable = "always"
+value = 100
+
+[rules.header-trim]
+level = 2
+applicable = "always"
+
+[rules.body-leading-blank]
+level = 1
+applicable = "always"

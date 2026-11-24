@@ -1,0 +1,9 @@
+{{ greeting }}
+
+{{ heading }}
+
+{{ message }}
+
+{{ action_url }}
+
+{{ footer }}

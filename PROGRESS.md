@@ -1,0 +1,60 @@
+# Progress log
+
+## 2026-11-22 — Phase 0 foundation + Phase 1 auth/tenancy start
+
+- Adapted the 11 reference migrations into `migrations/` for plain Postgres/Neon:
+  - bootstrapped `extensions`, `auth`, `private` schemas and Supabase-compatible roles;
+  - replaced `auth.uid()` with `public.app_current_user_id()` backed by `SET LOCAL app.user_id`;
+  - replaced Vault with `private.secrets`, removed `pg_cron`/`pgmq` scheduling;
+  - added `private.refresh_sessions`, `private.email_tokens`, `private.api_keys`.
+  - Verified all 12 migrations apply in order to a fresh local Postgres via `scripts/dev-db.sh`.
+- Replaced the scaffold `PgPool` state with `Config` (redacted `Debug`), `ApiError` JSON envelope `{error, code, details?}`, `AppState`, tracing, and `dotenvy` env loading.
+- Added `/health`, `/ready`, `/openapi.json` and config-driven CORS.
+- Implemented email/password register/login/refresh/logout, email verification/reset, profile read/patch, workspace list/create/get/update/delete, members and invitations. Workspace ids are always resolved from authenticated membership; RLS uses `SET LOCAL app.user_id`.
+- Implemented workspace-scoped CRUD over a table whitelist, page-data envelope matching the frontend's `usePageResource`, posts publish with idempotency + Zernio 429→R2 fallback, R2 presign/multipart/download, provider catalog/connections, billing/entitlements/usage/API keys, inbound webhooks with HMAC dedup, and frontend path aliases.
+- Parallel work in progress: MCP server, durable job worker + SSE, AI/knowledge endpoints.
+
+## Verification so far
+
+- `cargo test`: 12/12 passing.
+- `cargo clippy -- -D warnings`: clean.
+- `cargo fmt --check`: clean.
+- All 12 migrations applied to a clean local Postgres by `sqlx::migrate!()` at startup.
+- Fixed two smoke-test findings: overlapping `DELETE /v1/media/{id}` routes, and `jsonwebtoken` 12 needing an explicit crypto provider (`aws_lc_rs` feature).
+
+- Re-ran the end-to-end smoke test successfully: health/ready, register, login, me, workspaces, plans, page envelope, CRUD create/list, entitlements, analytics, providers.
+- MCP verified: entitlement denial returns 403 for starter plans; with a manual `mcp` grant, `tools/list` returns the tool catalog.
+
+## 2026-11-23 — Zernio profiles as brands, one workspace, full endpoint test
+
+- Added migration `20261123000000_brand_profiles.sql` (+ two fix migrations): `brands.external_profile_id`/`provider_code`, `brand_id` on connections and accounts, a DB unique partial index enforcing one active workspace per user, and a `multiple_brands` entitlement pre-granted to the agency plan.
+- Added `SocialProvider::list_profiles()`, corrected the Zernio adapter to use live `GET /profiles` and `GET /accounts?profileId=...`, and implemented `service::brands::sync_from_provider` (imports real profiles/accounts only).
+- Added `/v1/brands` CRUD + `/v1/brands/sync` + `/v1/brands/{id}/accounts`; individuals get one brand, agencies get all profiles. Added `POST /v1/subscriptions/manual` for provider-independent plan activation.
+- Verified live: Default profile `6af400959982a87e94b48655` imports with its two accounts (facebook, instagram).
+- `scripts/test_all.py`: 150 requests across every route — 139 PASS, 11 expected non-2xx, 0 failures. Fixed runtime bugs it uncovered (invalid `to_jsonb(schema.table)` RETURNING clauses, partial-index ON CONFLICT, `events text[]` binding, webhook delivery tenancy, `record_usage` numeric cast, timestamptz/uuid binding, plan-feature value normalization, missing usage meter seeds).
+- `cargo test` 12/12, `cargo clippy -- -D warnings`, `cargo fmt --check` all clean.
+
+## 2026-11-23 — clean database, real account, email root cause
+
+- Enforced global profile ownership: unique index on `(provider_code, external_profile_id)` for brands and connections. `brands/sync` now reports conflicts and never steals a profile owned by another workspace.
+- Wiped the database completely and re-applied all 16 migrations. Created the sole account `mohaazizz01@gmail.com` / `password` (display name Mohammed Abdalaziz), activated the Agency plan, and synced the Zernio Default profile with its two accounts. Final state: 1 user, 1 workspace, 1 brand, 2 accounts, 1 active subscription.
+- Root cause of missing emails: Maileroo rejects a non-hex `reference_id`. Our idempotency strings were passed through unchanged; a direct API call without that field returned 200. Fixed by deriving a 24-char hex reference id from the idempotency key, stopped swallowing send failures on register/invite, and added logging on forgot-password. Verified `resend-verification` returns `{"sent":true}` and a direct test email was queued with a Maileroo reference id.
+- Added `docs/email-templates.md`: React Email → Tera/Askama mapping, ready-to-use templates and Rust renderer code, safety rules, and the Docker template-copy note.
+
+## 2026-11-23 — duplicate-email investigation and templates
+
+- Confirmed the two verification emails came from register (07:05:23) and my explicit resend test (07:05:54), not from a retry loop; no duplicate maileroo submissions occurred afterward.
+- Root cause of unusable links: `/v1/auth/verify-email` used `ResetPayload` and therefore required a `password` field, returning 422 for the token-only body. Introduced `VerifyPayload { token }`; a bad token now returns a clean 400.
+- Added a resend guard: a second verification email is suppressed for 10 minutes while an unconsumed token is still valid, preventing double-click duplicates.
+- Built Tera templates from React Email's Barebone layout (`templates/email/barebone.html.tera` + verify/reset/invitation pairs), an `EmailRenderer` in `src/email/templates.rs`, and wired all email-sending handlers through it. Enabled `tera/glob_fs`, copied `templates/` in both Dockerfiles, and added a render unit test.
+- `cargo test` 13/13, `cargo clippy -- -D warnings`, `cargo fmt --check` clean. Verified `POST /v1/auth/verify-email {"token":"bad"}` returns 400; no extra emails were sent during verification.
+
+## 2026-11-23 — Neon compatibility and dev-branch migration
+
+- Added `DATABASE_URL_POOLED` config: migrations use the direct Neon endpoint (session advisory lock), application/workers use the `-pooler` endpoint. Pool tuning added for scale-to-zero.
+- Fixed Neon portability: added `20261117000000_neon_compat.sql` (extensions on `search_path` at role level), qualified the pgvector cast in the jobs worker, and enabled SQLx `tls-rustls` (without it Neon TLS connections fail).
+- Deployment files updated for Render: Dockerfile installs CA certificates and copies `templates/`; `.dockerignore` excludes `.env*`, `.git`, `target`, logs; `compose.yml` reads both DB URLs from `env_file`. Per user instruction, no local Docker build was attempted after the file changes.
+- Migrated a fresh Neon dev branch: 18 migrations, 89 tables, extensions in `extensions`, roles created, `search_path` verified.
+- Verified against Neon: smoke test passes; `scripts/test_all.py` 150 requests / 140 PASS / 10 expected / 0 failures. PgBouncer connections confirmed for app traffic; global profile uniqueness held (one linked Default profile).
+
+Remaining: frontend cutover, OAuth credentials, and a formal frontend parity suite. R2/embedding credentials are now present in `.env` but provider paths were not exercised in this pass.

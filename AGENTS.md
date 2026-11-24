@@ -12,13 +12,13 @@ Rust/axum + Postgres replacement for the Simplixin (ex-TryPost) Supabase backend
 - The frontend is a separate repo at `/home/byte/Documents/node/ola`: `pnpm exec tsc --noEmit`, `pnpm lint`, `pnpm build` must still pass with the new API base URL.
 
 ## Local setup gotchas
-- `.env` is gitignored and currently sets `DATABASE_URL=postgres://user:password@db:5432/simplixin_api`; `db` is the compose service name, not a host-resolvable name. For `cargo run` on the host, override it to your local Postgres (e.g. `localhost:5432`). Per master prompt §10, run the Postgres image separately and let the app connect via `DATABASE_URL` rather than relying on compose.
-- `dotenvy` is a dependency but `src/main.rs` calls `std::env::var` directly — `.env` is NOT auto-loaded. Export `DATABASE_URL` yourself.
-- `compose.dev.yml` copies a prebuilt `target/release/simplixin`, so `cargo build --release` first. `compose.yml`/`Dockerfile` build from source (Rust 1.99.1).
-- `sqlx::migrate!()` runs `migrations/` at startup. The live `migrations/` has only `2026112100001_init.sql` (`users`); the 11-file, 96-table schema to adapt is in `reference.migrations/` (see roadmap §4 for the Supabase → Neon edits).
+- `.env` is gitignored. `DATABASE_URL` is the direct/unpooled Neon endpoint used by migrations; `DATABASE_URL_POOLED` is the `-pooler` endpoint used by app traffic. Both require `sslmode=require` and SQLx `tls-rustls`.
+- `Config::from_env()` calls `dotenvy::dotenv()`, so `.env` IS loaded at startup. For Render, set the same variables as platform env vars instead.
+- `compose.dev.yml` copies a prebuilt `target/release/simplixin`, so `cargo build --release` first. `compose.yml`/`Dockerfile` build from source (Rust 1.99.1); local dev files are excluded via `.dockerignore`.
+- `sqlx::migrate!()` runs the final `migrations/` set at startup. The old `reference.migrations/` snapshots were removed after adaptation.
 
 ## Structure & invariants
-- `src/main.rs` builds the axum `Router` with `PgPool` state and declares modules; code lives in `src/handler/`, `src/model/`, `src/state/` (state is empty).
+- `src/main.rs` builds the axum `Router` with `AppState` (in `src/state.rs`) and declares modules; code lives in `src/handler/`, `src/service/`, `src/provider/`, `src/jobs/`, `src/mcp/`, `src/email/`, `src/storage/`, `src/ai/`.
 - Settled choices (master prompt D1–D5): hand-rolled argon2 + JWT with DB refresh sessions, SSE realtime, durable `job_runs` worker (not `pg_cron`/`pgmq`), Cloudflare workers ported to Rust, `rmcp` for MCP.
 - Every workspace-scoped query derives `workspace_id` from authenticated membership, never from a client-supplied id; cross-workspace access returns 404/403; use `SET LOCAL app.user_id` for RLS as a second boundary.
 - Publishing uses persisted idempotency keys; webhooks use constant-time HMAC verification and event-id dedup; entitlements come from the DB (subscription ≠ entitlement, no hardcoded plan names/limits); secrets never appear in responses or logs; timestamps are UTC at rest; long-running work is queued, never inline.

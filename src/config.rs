@@ -78,7 +78,7 @@ impl Config {
             refresh_ttl_days: env_or("REFRESH_TTL_DAYS", "30").parse().unwrap_or(30),
             app_base_url: env_or("APP_BASE_URL", "http://0.0.0.0"),
             port: env_or("PORT", "8000").parse().unwrap_or(8000),
-            cors_origins: env_or("CORS_ORIGINS", "http://0.0.0.0:8000")
+            cors_origins: env_or("CORS_ORIGINS", "http://localhost:3000")
                 .split(',')
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())

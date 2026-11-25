@@ -26,7 +26,7 @@ level = 2
 applicable = "always"
 value = [
   "auth", "api", "db", "neon", "mcp", "jobs", "brands", "media", "email",
-  "compose", "docs", "hooks", "render", "templates", "deps", "frontend-wiring",
+  "compose", "docs", "hooks", "render", "deploy", "templates", "deps", "frontend-wiring",
   "provider", "sdk", "scripts", "ai",
 ]
 

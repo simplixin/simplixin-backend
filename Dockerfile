@@ -3,7 +3,7 @@
 FROM rust:1.99.1 AS builder
 WORKDIR /app
 COPY . .
-RUN cargo build --release
+RUN cargo build --release -j 2
 
 FROM debian:trixie-slim
 RUN apt-get update \

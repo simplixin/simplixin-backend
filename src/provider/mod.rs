@@ -1,7 +1,7 @@
 //! Provider-independent social integration boundary. Zernio is an implementation.
 #[allow(dead_code)]
 pub mod http_zernio;
-pub mod zernio;
+// pub mod zernio;
 
 use crate::{
     config::Config,
@@ -145,13 +145,13 @@ pub trait SocialProvider: Send + Sync {
 
 #[derive(Clone)]
 pub struct ProviderRegistry {
-    zernio: Arc<zernio::ZernioProvider>,
+    zernio: Arc<http_zernio::ZernioProvider>,
 }
 
 impl ProviderRegistry {
     pub fn new(config: &Config, http: reqwest::Client) -> Self {
         Self {
-            zernio: Arc::new(zernio::ZernioProvider::new(config, http)),
+            zernio: Arc::new(http_zernio::ZernioProvider::new(config, http)),
         }
     }
 

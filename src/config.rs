@@ -76,7 +76,7 @@ impl Config {
             jwt_secret,
             jwt_ttl_seconds: env_or("JWT_TTL_SECONDS", "3600").parse().unwrap_or(3600),
             refresh_ttl_days: env_or("REFRESH_TTL_DAYS", "30").parse().unwrap_or(30),
-            app_base_url: env_or("APP_BASE_URL", "http://0.0.0.0"),
+            app_base_url: env_or("APP_BASE_URL", "0.0.0.0"),
             port: env_or("PORT", "8000").parse().unwrap_or(8000),
             cors_origins: env_or("CORS_ORIGINS", "http://localhost:3000")
                 .split(',')

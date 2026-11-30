@@ -7,10 +7,9 @@ use crate::{
     state::AppState,
 };
 use axum::{
-    Json, Router,
+    Json,
     extract::{Extension, Path, Query, State},
     http::StatusCode,
-    routing::get,
 };
 use serde_json::Value;
 use std::collections::HashMap;

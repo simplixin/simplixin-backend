@@ -49,13 +49,6 @@ const FILTER_COLUMNS: &[&str] = &[
     "definition_name",
 ];
 
-pub fn routes(config: TableConfig) -> Router<AppState> {
-    Router::new()
-        .route("/", get(list).post(create))
-        .route("/{id}", get(get_one).patch(update).delete(delete))
-        .layer(Extension(config))
-}
-
 fn bind_json<'q>(
     query: sqlx::query::QueryScalar<'q, sqlx::Postgres, Value, sqlx::postgres::PgArguments>,
     value: &Value,

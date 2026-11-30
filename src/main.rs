@@ -11,6 +11,7 @@ mod provider;
 mod service;
 mod state;
 mod storage;
+mod routes;
 
 use config::Config;
 use state::AppState;
@@ -54,6 +55,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tokio::spawn(jobs::run_worker(state.clone()));
     tokio::spawn(jobs::run_publish_fallbacks(state.clone()));
     tracing::info!(%address, "server listening");
-    axum::serve(listener, handler::router(state)).await?;
+    axum::serve(listener, routes::router(state)).await?;
     Ok(())
 }

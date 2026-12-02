@@ -17,7 +17,7 @@ create table public.workflows (
   nodes jsonb not null default '[]'::jsonb,
   edges jsonb not null default '[]'::jsonb,
   enabled boolean not null default false,
-  created_by uuid default auth.uid(),
+  created_by uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint workflows_name_length check (char_length(name) between 1 and 200),
@@ -59,7 +59,7 @@ create table public.workflow_executions (
   error text,
   started_at timestamptz not null default now(),
   finished_at timestamptz,
-  triggered_by uuid default auth.uid()
+  triggered_by uuid
 );
 
 create index if not exists workflow_executions_workflow_started_idx

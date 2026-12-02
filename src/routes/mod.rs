@@ -149,7 +149,6 @@ fn frontend_aliases() -> Router<AppState> {
     alias!("/create/ideas", "content_ideas");
     alias!("/create/templates", "content_templates");
     alias!("/create/feeds", "rss_feeds");
-    alias!("/repurposes", "repurposing_workflows");
     router = router.nest("/media", media::media_routes());
     alias!("/channels", "social_accounts");
     router

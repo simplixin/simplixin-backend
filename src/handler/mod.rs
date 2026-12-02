@@ -1,7 +1,9 @@
 pub mod ai;
 pub mod auth;
+pub mod automation;
 pub mod billing;
 pub mod brand;
+pub mod cost;
 pub mod crud;
 pub mod events;
 pub mod integrations;
@@ -9,5 +11,6 @@ pub mod mcp;
 pub mod media;
 pub mod page;
 pub mod posts;
+pub mod rag;
 pub mod webhooks;
 pub mod workspace;

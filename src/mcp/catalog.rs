@@ -109,36 +109,6 @@ pub const TOOLS: &[McpTool] = &[
         description: "Remove a post's recurrence rule.",
         permission: Write,
     },
-    McpTool {
-        name: "list-pinterest-boards-tool",
-        description: "List Pinterest boards for an account.",
-        permission: Read,
-    },
-    McpTool {
-        name: "create-pinterest-board-tool",
-        description: "Create a Pinterest board.",
-        permission: Action,
-    },
-    McpTool {
-        name: "list-discord-channels-tool",
-        description: "List Discord channels for an account.",
-        permission: Read,
-    },
-    McpTool {
-        name: "search-instagram-audio-tool",
-        description: "Search Instagram audio.",
-        permission: Read,
-    },
-    McpTool {
-        name: "get-instagram-audio-tool",
-        description: "Get one Instagram audio asset.",
-        permission: Read,
-    },
-    McpTool {
-        name: "get-tiktok-creator-info-tool",
-        description: "Get TikTok creator posting limits.",
-        permission: Read,
-    },
     // posts.ts (18)
     McpTool {
         name: "list-posts-tool",
@@ -195,41 +165,6 @@ pub const TOOLS: &[McpTool] = &[
         description: "Recent provider events for a post.",
         permission: Read,
     },
-    McpTool {
-        name: "list-post-notes-tool",
-        description: "List internal notes on a post.",
-        permission: Read,
-    },
-    McpTool {
-        name: "create-post-note-tool",
-        description: "Add an internal note to a post.",
-        permission: Write,
-    },
-    McpTool {
-        name: "update-post-note-tool",
-        description: "Edit your own note.",
-        permission: Write,
-    },
-    McpTool {
-        name: "delete-post-note-tool",
-        description: "Delete your own note.",
-        permission: Action,
-    },
-    McpTool {
-        name: "list-post-note-mentionables-tool",
-        description: "List members who can be mentioned on a post.",
-        permission: Read,
-    },
-    McpTool {
-        name: "add-post-note-reaction-tool",
-        description: "React to a note with an emoji.",
-        permission: Write,
-    },
-    McpTool {
-        name: "remove-post-note-reaction-tool",
-        description: "Remove your emoji reaction from a note.",
-        permission: Write,
-    },
     // media.ts (24)
     McpTool {
         name: "list-content-types-tool",
@@ -244,11 +179,6 @@ pub const TOOLS: &[McpTool] = &[
     McpTool {
         name: "attach-media-from-url-tool",
         description: "Attach remote media URLs to a post.",
-        permission: Write,
-    },
-    McpTool {
-        name: "attach-media-from-upload-tool",
-        description: "Attach a previously uploaded file to a post.",
         permission: Write,
     },
     McpTool {
@@ -311,46 +241,6 @@ pub const TOOLS: &[McpTool] = &[
         description: "Reorder idea stages.",
         permission: Write,
     },
-    McpTool {
-        name: "list-labels-tool",
-        description: "List workspace labels.",
-        permission: Read,
-    },
-    McpTool {
-        name: "create-label-tool",
-        description: "Create a label.",
-        permission: Write,
-    },
-    McpTool {
-        name: "update-label-tool",
-        description: "Update a label.",
-        permission: Write,
-    },
-    McpTool {
-        name: "delete-label-tool",
-        description: "Delete a label.",
-        permission: Action,
-    },
-    McpTool {
-        name: "list-signatures-tool",
-        description: "List signatures.",
-        permission: Read,
-    },
-    McpTool {
-        name: "create-signature-tool",
-        description: "Create a signature.",
-        permission: Write,
-    },
-    McpTool {
-        name: "update-signature-tool",
-        description: "Update a signature.",
-        permission: Write,
-    },
-    McpTool {
-        name: "delete-signature-tool",
-        description: "Delete a signature.",
-        permission: Action,
-    },
     // analytics.ts (4)
     McpTool {
         name: "get-analytics-report-tool",
@@ -370,62 +260,6 @@ pub const TOOLS: &[McpTool] = &[
     McpTool {
         name: "list-channel-publications-tool",
         description: "List a channel's posts.",
-        permission: Read,
-    },
-    // repurposes.ts (11)
-    McpTool {
-        name: "list-repurposes-tool",
-        description: "List repurposing workflows.",
-        permission: Read,
-    },
-    McpTool {
-        name: "get-repurpose-tool",
-        description: "Get one repurposing workflow.",
-        permission: Read,
-    },
-    McpTool {
-        name: "create-repurpose-tool",
-        description: "Create a draft repurposing workflow.",
-        permission: Write,
-    },
-    McpTool {
-        name: "update-repurpose-tool",
-        description: "Update a repurposing workflow.",
-        permission: Write,
-    },
-    McpTool {
-        name: "activate-repurpose-tool",
-        description: "Activate a repurposing workflow.",
-        permission: Action,
-    },
-    McpTool {
-        name: "pause-repurpose-tool",
-        description: "Pause a repurposing workflow.",
-        permission: Write,
-    },
-    McpTool {
-        name: "resume-repurpose-tool",
-        description: "Resume a repurposing workflow.",
-        permission: Action,
-    },
-    McpTool {
-        name: "disable-repurpose-tool",
-        description: "Disable a repurposing workflow.",
-        permission: Write,
-    },
-    McpTool {
-        name: "delete-repurpose-tool",
-        description: "Delete a repurposing workflow.",
-        permission: Action,
-    },
-    McpTool {
-        name: "list-repurpose-items-tool",
-        description: "List items discovered by a workflow.",
-        permission: Read,
-    },
-    McpTool {
-        name: "list-repurpose-source-formats-tool",
-        description: "Valid source formats for repurposing.",
         permission: Read,
     },
     // webhooks.ts (12)
@@ -489,27 +323,105 @@ pub const TOOLS: &[McpTool] = &[
         description: "Revoke an API key.",
         permission: Action,
     },
+    // Automation (comment-to-DM rules, settings and audit log).
+    McpTool {
+        name: "list-automation-rules",
+        description: "List comment-to-DM automation rules in this workspace.",
+        permission: Read,
+    },
+    McpTool {
+        name: "create-automation-rule",
+        description: "Create a workspace-scoped automation rule.",
+        permission: Action,
+    },
+    McpTool {
+        name: "update-automation-rule",
+        description: "Update an existing workspace automation rule.",
+        permission: Action,
+    },
+    McpTool {
+        name: "delete-automation-rule",
+        description: "Delete an existing workspace automation rule.",
+        permission: Action,
+    },
+    McpTool {
+        name: "get-automation-settings",
+        description: "Read automation settings for a connected account.",
+        permission: Read,
+    },
+    McpTool {
+        name: "upsert-automation-settings",
+        description: "Create or update automation settings for an owned account.",
+        permission: Action,
+    },
+    McpTool {
+        name: "list-automation-logs",
+        description: "List workspace automation audit log entries.",
+        permission: Read,
+    },
+    // Knowledge / RAG. Answers are grounded in indexed workspace documents.
+    McpTool {
+        name: "ask-knowledge",
+        description: "Answer a question from indexed workspace knowledge only.",
+        permission: Read,
+    },
+    McpTool {
+        name: "ingest-pdf-knowledge",
+        description: "Index a PDF into workspace knowledge and queue embeddings.",
+        permission: Action,
+    },
+    // Cost ledger.
+    McpTool {
+        name: "get-cost-report",
+        description: "Workspace expense report grouped by a supported key.",
+        permission: Read,
+    },
+    McpTool {
+        name: "get-budget-status",
+        description: "Month-to-date workspace spend against a supplied budget.",
+        permission: Read,
+    },
+    // Durable queueing and the workflow studio.
+    McpTool {
+        name: "enqueue-automation-event",
+        description: "Queue an inbound automation event for the durable worker.",
+        permission: Action,
+    },
+    McpTool {
+        name: "list-workflows",
+        description: "List studio workflows in this workspace.",
+        permission: Read,
+    },
+    McpTool {
+        name: "create-workflow",
+        description: "Create a studio workflow graph in this workspace.",
+        permission: Action,
+    },
+    McpTool {
+        name: "run-workflow",
+        description: "Run a studio workflow when an executor is registered.",
+        permission: Action,
+    },
 ];
 
-/// Job definitions seeded by the roadmap (none of the names are hardcoded
-/// plan limits; they are stable catalog slugs).
+/// Job definitions the worker actually dispatches (none of the names are
+/// hardcoded plan limits; they are stable catalog slugs).
 #[allow(dead_code)]
 const SEEDED_JOBS: &[&str] = &[
     "publish_social_post",
     "sync_provider_status",
     "refresh_social_tokens",
     "collect_analytics",
-    "fetch_rss_feed",
-    "poll_repurposing",
     "generate_embeddings",
     "dispatch_webhook",
     "cleanup_media",
+    "process_automation_event",
 ];
 
 /// The durable job associated with a tool that has an external side effect.
 /// Action tools that are local writes still map to the catalog entry that
-/// owns the follower work (e.g. an activated repurposing workflow is polled
-/// by `poll_repurposing`).
+/// owns the follower work (for example, knowledge ingestion queues an
+/// embedding job).
 #[allow(dead_code)]
 pub fn job_definition_for(name: &str) -> Option<&'static str> {
     let job = match name {
@@ -517,31 +429,24 @@ pub fn job_definition_for(name: &str) -> Option<&'static str> {
         "copy-posting-schedule-tool"
         | "reorder-queue-tool"
         | "move-post-to-slot-tool"
-        | "list-pinterest-boards-tool"
-        | "create-pinterest-board-tool"
-        | "list-discord-channels-tool"
-        | "search-instagram-audio-tool"
-        | "get-instagram-audio-tool"
-        | "get-tiktok-creator-info-tool"
         | "attach-media-from-url-tool"
         | "create-api-key-tool"
         | "delete-api-key-tool"
         | "reject-post-tool"
         | "delete-post-tool"
-        | "delete-post-note-tool"
         | "delete-ideas-tool"
-        | "delete-idea-stage-tool"
-        | "delete-label-tool"
-        | "delete-signature-tool" => Some("sync_provider_status"),
+        | "delete-idea-stage-tool" => Some("sync_provider_status"),
         "get-analytics-report-tool" => Some("collect_analytics"),
-        "activate-repurpose-tool" | "resume-repurpose-tool" | "delete-repurpose-tool" => {
-            Some("poll_repurposing")
-        }
+        "ingest-pdf-knowledge" => Some("generate_embeddings"),
+        "create-automation-rule"
+        | "update-automation-rule"
+        | "delete-automation-rule"
+        | "upsert-automation-settings"
+        | "enqueue-automation-event" => Some("process_automation_event"),
         "send-webhook-test-tool"
         | "rotate-webhook-secret-tool"
         | "replay-webhook-log-tool"
         | "delete-webhook-tool" => Some("dispatch_webhook"),
-        "attach-media-from-upload-tool" => Some("cleanup_media"),
         _ => None,
     };
     job.filter(|definition| SEEDED_JOBS.contains(definition))
@@ -560,7 +465,7 @@ mod tests {
     fn tool_names_are_unique() {
         assert_eq!(
             TOOLS.len(),
-            92,
+            74,
             "the catalog must cover every registered tool"
         );
         let mut names = HashSet::new();
@@ -575,7 +480,15 @@ mod tests {
 
     #[test]
     fn action_tools_have_job_definitions() {
-        for tool in TOOLS.iter().filter(|tool| tool.permission == Action) {
+        // Studio tools are local writes: creating a workflow needs no follower
+        // job, and running one is explicitly not_implemented until a real
+        // executor is registered with the worker.
+        let local_only = ["create-workflow", "run-workflow"];
+        for tool in TOOLS
+            .iter()
+            .filter(|tool| tool.permission == Action)
+            .filter(|tool| !local_only.contains(&tool.name))
+        {
             let job = job_definition_for(tool.name)
                 .unwrap_or_else(|| panic!("action tool {} has no job definition", tool.name));
             assert!(
@@ -583,6 +496,30 @@ mod tests {
                 "{} maps to unknown job '{job}'",
                 tool.name
             );
+        }
+    }
+
+    #[test]
+    fn no_tool_references_dropped_tables() {
+        let dropped = [
+            "repurpose",
+            "label",
+            "signature",
+            "pinterest",
+            "discord",
+            "instagram-audio",
+            "tiktok",
+            "post-note",
+        ];
+        for tool in TOOLS {
+            let name = tool.name.to_ascii_lowercase();
+            for keyword in dropped {
+                assert!(
+                    !name.contains(keyword),
+                    "tool '{}' still targets the dropped feature '{keyword}'",
+                    tool.name
+                );
+            }
         }
     }
 }

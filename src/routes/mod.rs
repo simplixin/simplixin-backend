@@ -1,22 +1,21 @@
 mod auth;
 mod crud;
 mod media;
-mod workspace;
 mod root;
+mod workspace;
 
-use axum::{
-    Json, 
-    Router, 
-    extract::{Extension, State}, 
-    http::header, 
-    routing::{get, post},
+use crate::handler::{
+    ai, auth as auth_handler, billing, brand, events, integrations, mcp, media as media_handler,
+    page, posts, webhooks, workspace as workspace_handler,
 };
 use crate::state::AppState;
-use tower_http::cors::{Any, CorsLayer};
-use crate::handler::{
-    ai, auth as auth_handler, billing, brand, events, integrations, 
-    mcp, media as media_handler, page, posts, webhooks, workspace as workspace_handler
+use axum::{
+    Json, Router,
+    extract::{Extension, State},
+    http::header,
+    routing::{get, post},
 };
+use tower_http::cors::{Any, CorsLayer};
 
 pub fn router(state: AppState) -> Router {
     let keys = state.keys.clone();
@@ -78,7 +77,10 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/posts/{id}/events", get(posts::events))
         .route("/v1/media/presign", post(media_handler::presign))
         .route("/v1/media/multipart", post(media_handler::multipart))
-        .route("/v1/media/{id}/download-url", get(media_handler::download_url))
+        .route(
+            "/v1/media/{id}/download-url",
+            get(media_handler::download_url),
+        )
         .route("/v1/media/import", post(media_handler::import_media))
         .nest("/v1/media", media::media_routes())
         .route("/v1/providers", get(integrations::providers))
@@ -128,6 +130,9 @@ pub fn router(state: AppState) -> Router {
         .route("/v1/events/stream", get(events::stream))
         .route("/mcp", post(mcp::mcp_post))
         .merge(ai::routes())
+        .merge(crate::handler::automation::routes())
+        .merge(crate::handler::rag::routes())
+        .merge(crate::handler::cost::routes())
         .merge(crud::crud_routes())
         .merge(frontend_aliases())
         .layer(Extension(keys))

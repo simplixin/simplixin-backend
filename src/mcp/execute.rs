@@ -1,13 +1,46 @@
 //! MCP tool dispatch and workspace-scoped query helpers.
 
-use crate::error::{ApiError, ApiResult};
-use crate::mcp::{McpTool, args::*};
-use crate::service::tenancy::WorkspaceAccess;
+use crate::{
+    auth::AuthUser,
+    config::Config,
+    error::{ApiError, ApiResult},
+    mcp::{McpTool, args::*},
+    service::tenancy::WorkspaceAccess,
+    state::AppState,
+};
+use axum::{
+    Json,
+    extract::{Path, Query, State},
+    http::HeaderMap,
+};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use time::{Duration, OffsetDateTime, Time, format_description::well_known::Rfc3339};
 use uuid::Uuid;
+
+/// Rebuild the stateless runtime dependencies needed by delegated handlers.
+///
+/// The MCP transport resolves tenancy itself and passes only the pool and
+/// `WorkspaceAccess`, so the synthesized `AuthUser` is pinned to that already
+/// authenticated workspace. No credential is ever exposed to the caller.
+fn mcp_runtime(
+    pool: &PgPool,
+    user_id: Uuid,
+    access: &WorkspaceAccess,
+) -> ApiResult<(AppState, AuthUser)> {
+    let config = Config::from_env().map_err(|message| {
+        ApiError::internal(format!("runtime configuration is unavailable: {message}"))
+    })?;
+    let state = AppState::new(pool.clone(), config);
+    let user = AuthUser {
+        id: user_id,
+        email: String::new(),
+        workspace_id: Some(access.workspace_id),
+        workspace_role: Some(access.role.clone()),
+    };
+    Ok((state, user))
+}
 
 // ---------------------------------------------------------------------------
 // query helpers (workspace id is always the first bind, $1)
@@ -390,86 +423,6 @@ pub async fn execute_tool(
             )
             .await;
         }
-        "list-pinterest-boards-tool" => {
-            return queue_job(
-                pool,
-                access,
-                name,
-                "sync_provider_status",
-                json!({"kind": "pinterest_boards", "account_id": str_arg(args, "account_id")?}),
-                args,
-            )
-            .await;
-        }
-        "create-pinterest-board-tool" => {
-            return queue_job(
-                pool,
-                access,
-                name,
-                "sync_provider_status",
-                json!({
-                    "kind": "pinterest_board_create",
-                    "account_id": str_arg(args, "account_id")?,
-                    "name": str_arg(args, "name")?,
-                }),
-                args,
-            )
-            .await;
-        }
-        "list-discord-channels-tool" => {
-            return queue_job(
-                pool,
-                access,
-                name,
-                "sync_provider_status",
-                json!({"kind": "discord_channels", "account_id": str_arg(args, "account_id")?}),
-                args,
-            )
-            .await;
-        }
-        "search-instagram-audio-tool" => {
-            return queue_job(
-                pool,
-                access,
-                name,
-                "sync_provider_status",
-                json!({
-                    "kind": "instagram_audio_search",
-                    "account_id": str_arg(args, "account_id")?,
-                    "q": opt_str(args, "q"),
-                    "type": opt_str(args, "type"),
-                }),
-                args,
-            )
-            .await;
-        }
-        "get-instagram-audio-tool" => {
-            return queue_job(
-                pool,
-                access,
-                name,
-                "sync_provider_status",
-                json!({
-                    "kind": "instagram_audio_get",
-                    "account_id": str_arg(args, "account_id")?,
-                    "audio_id": str_arg(args, "audio_id")?,
-                }),
-                args,
-            )
-            .await;
-        }
-        "get-tiktok-creator-info-tool" => {
-            return queue_job(
-                pool,
-                access,
-                name,
-                "sync_provider_status",
-                json!({"kind": "tiktok_creator_info", "account_id": str_arg(args, "account_id")?}),
-                args,
-            )
-            .await;
-        }
-
         // ----- posts.ts ----------------------------------------------------
         "list-posts-tool" => {
             let channels = str_array_arg(args, "channels")
@@ -682,99 +635,6 @@ pub async fn execute_tool(
             .await?;
             Ok(json!({"events": rows}))
         }
-        "list-post-notes-tool" => {
-            let rows = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(n) from public.post_notes n
-                   where n.workspace_id = $1
-                   order by n.created_at desc limit 30 offset $2"#,
-            )
-            .bind(ws)
-            .bind(offset_of(args))
-            .fetch_all(pool)
-            .await?;
-            Ok(json!({"items": rows, "page": page_of(args)}))
-        }
-        "create-post-note-tool" => {
-            let body = str_arg(args, "body")?;
-            if body.len() > 2000 {
-                return Err(ApiError::bad_request(
-                    "'body' must be at most 2000 characters",
-                ));
-            }
-            Ok(sqlx::query_scalar::<_, Value>(
-                r#"insert into public.post_notes
-                       (workspace_id, target_type, target_id, body, author_id)
-                   values ($1, 'social_post', $2, $3, $4)
-                   returning to_jsonb(post_notes.*)"#,
-            )
-            .bind(ws)
-            .bind(uuid_arg(args, "post_id")?)
-            .bind(body)
-            .bind(user_id)
-            .fetch_one(pool)
-            .await?)
-        }
-        "update-post-note-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.post_notes as n
-                   set body = $2
-                   where n.workspace_id = $1 and n.id = $3 and n.author_id = $4
-                   returning to_jsonb(n.*)"#,
-        )
-        .bind(ws)
-        .bind(str_arg(args, "body")?)
-        .bind(uuid_arg(args, "note_id")?)
-        .bind(user_id)
-        .fetch_one(pool)
-        .await?),
-        "delete-post-note-tool" => {
-            let id = uuid_arg(args, "note_id")?;
-            sqlx::query(
-                "delete from public.post_notes where workspace_id = $1 and id = $2 and author_id = $3",
-            )
-            .bind(ws)
-            .bind(id)
-            .bind(user_id)
-            .execute(pool)
-            .await?;
-            Ok(json!({"deleted": id}))
-        }
-        "list-post-note-mentionables-tool" => {
-            let rows = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(jsonb_build_object('user_id', m.user_id, 'role', m.role))
-                   from public.workspace_members m
-                   where m.workspace_id = $1 and m.status = 'active'"#,
-            )
-            .bind(ws)
-            .fetch_all(pool)
-            .await?;
-            Ok(Value::Array(rows))
-        }
-        "add-post-note-reaction-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"insert into public.post_note_reactions
-                       (workspace_id, note_id, user_id, emoji)
-                   values ($1, $2, $3, $4)
-                   returning to_jsonb(post_note_reactions.*)"#,
-        )
-        .bind(ws)
-        .bind(uuid_arg(args, "note_id")?)
-        .bind(user_id)
-        .bind(str_arg(args, "emoji")?)
-        .fetch_one(pool)
-        .await?),
-        "remove-post-note-reaction-tool" => {
-            sqlx::query(
-                r#"delete from public.post_note_reactions
-                   where workspace_id = $1 and note_id = $2 and user_id = $3 and emoji = $4"#,
-            )
-            .bind(ws)
-            .bind(uuid_arg(args, "note_id")?)
-            .bind(user_id)
-            .bind(str_arg(args, "emoji")?)
-            .execute(pool)
-            .await?;
-            Ok(json!({"removed": true}))
-        }
-
         // ----- media.ts ----------------------------------------------------
         "list-content-types-tool" => Ok(json!([
             {"platform": "x", "contentTypes": ["post", "thread"], "media": ["image", "video"], "maxText": 280},
@@ -807,35 +667,6 @@ pub async fn execute_tool(
                 args,
             )
             .await;
-        }
-        "attach-media-from-upload-tool" => {
-            let token = str_arg(args, "upload_token")?;
-            let asset: Option<Value> = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(m) from public.media_assets m
-                   where m.workspace_id = $1 and m.object_key ilike '%' || $2 || '%'"#,
-            )
-            .bind(ws)
-            .bind(token)
-            .fetch_optional(pool)
-            .await?;
-            let Some(asset) = asset else {
-                return Ok(
-                    json!({"queued": true, "note": "Upload token not yet registered; the import worker will resolve it."}),
-                );
-            };
-            let media_id = uuid_arg(&asset, "id")?;
-            Ok(sqlx::query_scalar::<_, Value>(
-                r#"insert into public.media_asset_links
-                       (media_id, entity_type, entity_id, role, position)
-                   values ($1, 'post', $2, 'attachment', 0)
-                   on conflict (media_id, entity_type, entity_id, role)
-                   do update set position = 0
-                   returning to_jsonb(media_asset_links.*)"#,
-            )
-            .bind(media_id)
-            .bind(uuid_arg(args, "post_id")?)
-            .fetch_one(pool)
-            .await?)
         }
         "list-ideas-tool" => {
             let rows = sqlx::query_scalar::<_, Value>(
@@ -1028,99 +859,6 @@ pub async fn execute_tool(
             .await?;
             Ok(json!({"reordered": rows.len()}))
         }
-        "list-labels-tool" => {
-            let rows = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(l) from public.labels l
-                   where l.workspace_id = $1 and l.deleted_at is null
-                   order by l.created_at desc limit 30 offset $2"#,
-            )
-            .bind(ws)
-            .bind(offset_of(args))
-            .fetch_all(pool)
-            .await?;
-            Ok(json!({"items": rows, "page": page_of(args)}))
-        }
-        "create-label-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"insert into public.labels (workspace_id, name, color)
-                   values ($1, $2, $3) returning to_jsonb(labels.*)"#,
-        )
-        .bind(ws)
-        .bind(str_arg(args, "name")?)
-        .bind(str_arg(args, "color")?)
-        .fetch_one(pool)
-        .await?),
-        "update-label-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.labels as l
-                   set name = coalesce($2, l.name), color = coalesce($3, l.color)
-                   where l.workspace_id = $1 and l.id = $4 and l.deleted_at is null
-                   returning to_jsonb(l.*)"#,
-        )
-        .bind(ws)
-        .bind(opt_str(args, "name"))
-        .bind(opt_str(args, "color"))
-        .bind(uuid_arg(args, "label_id")?)
-        .fetch_one(pool)
-        .await?),
-        "delete-label-tool" => {
-            let id = uuid_arg(args, "label_id")?;
-            sqlx::query(
-                r#"update public.labels
-                   set deleted_at = now()
-                   where workspace_id = $1 and id = $2 and deleted_at is null"#,
-            )
-            .bind(ws)
-            .bind(id)
-            .execute(pool)
-            .await?;
-            Ok(json!({"deleted": id}))
-        }
-        "list-signatures-tool" => {
-            let rows = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(s) from public.signatures s
-                   where s.workspace_id = $1 and s.deleted_at is null
-                   order by s.created_at desc limit 30 offset $2"#,
-            )
-            .bind(ws)
-            .bind(offset_of(args))
-            .fetch_all(pool)
-            .await?;
-            Ok(json!({"items": rows, "page": page_of(args)}))
-        }
-        "create-signature-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"insert into public.signatures (workspace_id, name, content)
-                   values ($1, $2, $3) returning to_jsonb(signatures.*)"#,
-        )
-        .bind(ws)
-        .bind(str_arg(args, "name")?)
-        .bind(opt_str(args, "content"))
-        .fetch_one(pool)
-        .await?),
-        "update-signature-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.signatures as s
-                   set name = coalesce($2, s.name), content = coalesce($3, s.content)
-                   where s.workspace_id = $1 and s.id = $4 and s.deleted_at is null
-                   returning to_jsonb(s.*)"#,
-        )
-        .bind(ws)
-        .bind(opt_str(args, "name"))
-        .bind(opt_str(args, "content"))
-        .bind(uuid_arg(args, "signature_id")?)
-        .fetch_one(pool)
-        .await?),
-        "delete-signature-tool" => {
-            let id = uuid_arg(args, "signature_id")?;
-            sqlx::query(
-                r#"update public.signatures
-                   set deleted_at = now()
-                   where workspace_id = $1 and id = $2 and deleted_at is null"#,
-            )
-            .bind(ws)
-            .bind(id)
-            .execute(pool)
-            .await?;
-            Ok(json!({"deleted": id}))
-        }
-
         // ----- analytics.ts ------------------------------------------------
         "get-analytics-report-tool" => {
             let (from, to, range) = window_for(args);
@@ -1179,142 +917,6 @@ pub async fn execute_tool(
             .await?;
             Ok(json!({"items": rows, "page": page_of(args)}))
         }
-
-        // ----- repurposes.ts ------------------------------------------------
-        "list-repurposes-tool" => {
-            let rows = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(r) from public.repurposing_workflows r
-                   where r.workspace_id = $1
-                   order by r.created_at desc limit 30 offset $2"#,
-            )
-            .bind(ws)
-            .bind(offset_of(args))
-            .fetch_all(pool)
-            .await?;
-            Ok(json!({"items": rows, "page": page_of(args)}))
-        }
-        "get-repurpose-tool" => sqlx::query_scalar::<_, Value>(
-            r#"select to_jsonb(r) from public.repurposing_workflows r
-                   where r.workspace_id = $1 and r.id = $2"#,
-        )
-        .bind(ws)
-        .bind(uuid_arg(args, "repurpose_id")?)
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| ApiError::not_found("Record not found")),
-        "create-repurpose-tool" => {
-            // TS `source_social_account_id` maps to persisted `source_account_id`.
-            Ok(sqlx::query_scalar::<_, Value>(
-                r#"insert into public.repurposing_workflows
-                       (workspace_id, source_account_id, source_format, publish_mode,
-                        destinations, status)
-                   values ($1, $2, $3, $4, $5, 'draft')
-                   returning to_jsonb(repurposing_workflows.*)"#,
-            )
-            .bind(ws)
-            .bind(uuid_arg(args, "source_social_account_id")?)
-            .bind(str_arg(args, "source_format")?)
-            .bind(str_arg(args, "publish_mode")?)
-            .bind(value_arg(args, "destinations"))
-            .fetch_one(pool)
-            .await?)
-        }
-        "update-repurpose-tool" => {
-            let source_changed = opt_str(args, "source_social_account_id").is_some()
-                || opt_str(args, "source_format").is_some();
-            Ok(sqlx::query_scalar::<_, Value>(
-                r#"update public.repurposing_workflows as r
-                   set source_account_id = coalesce($2, r.source_account_id),
-                       source_format = coalesce($3, r.source_format),
-                       publish_mode = coalesce($4, r.publish_mode),
-                       destinations = coalesce($5::jsonb, r.destinations),
-                       last_polled_at = case when $6 then null else r.last_polled_at end,
-                       next_poll_at = case when $6 then null else r.next_poll_at end
-                   where r.workspace_id = $1 and r.id = $7
-                   returning to_jsonb(r.*)"#,
-            )
-            .bind(ws)
-            .bind(opt_uuid_arg(args, "source_social_account_id")?)
-            .bind(opt_str(args, "source_format"))
-            .bind(opt_str(args, "publish_mode"))
-            .bind(
-                args.as_object()
-                    .and_then(|m| m.get("destinations"))
-                    .filter(|v| !v.is_null())
-                    .cloned(),
-            )
-            .bind(source_changed)
-            .bind(uuid_arg(args, "repurpose_id")?)
-            .fetch_one(pool)
-            .await?)
-        }
-        "activate-repurpose-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.repurposing_workflows as r
-                   set status = 'active', activated_at = now(), next_poll_at = now(),
-                       paused_reason = null
-                   where r.workspace_id = $1 and r.id = $2 returning to_jsonb(r.*)"#,
-        )
-        .bind(ws)
-        .bind(uuid_arg(args, "repurpose_id")?)
-        .fetch_one(pool)
-        .await?),
-        "pause-repurpose-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.repurposing_workflows as r
-                   set status = 'paused',
-                       paused_reason = coalesce($2, 'paused_via_mcp'),
-                       next_poll_at = null
-                   where r.workspace_id = $1 and r.id = $3 returning to_jsonb(r.*)"#,
-        )
-        .bind(ws)
-        .bind(opt_str(args, "paused_reason"))
-        .bind(uuid_arg(args, "repurpose_id")?)
-        .fetch_one(pool)
-        .await?),
-        "resume-repurpose-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.repurposing_workflows as r
-                   set status = 'active', paused_reason = null, next_poll_at = now()
-                   where r.workspace_id = $1 and r.id = $2 returning to_jsonb(r.*)"#,
-        )
-        .bind(ws)
-        .bind(uuid_arg(args, "repurpose_id")?)
-        .fetch_one(pool)
-        .await?),
-        "disable-repurpose-tool" => Ok(sqlx::query_scalar::<_, Value>(
-            r#"update public.repurposing_workflows as r
-                   set status = 'disabled', paused_reason = null, next_poll_at = null
-                   where r.workspace_id = $1 and r.id = $2 returning to_jsonb(r.*)"#,
-        )
-        .bind(ws)
-        .bind(uuid_arg(args, "repurpose_id")?)
-        .fetch_one(pool)
-        .await?),
-        "delete-repurpose-tool" => {
-            let id = uuid_arg(args, "repurpose_id")?;
-            sqlx::query(
-                "delete from public.repurposing_workflows where workspace_id = $1 and id = $2",
-            )
-            .bind(ws)
-            .bind(id)
-            .execute(pool)
-            .await?;
-            Ok(json!({"deleted": id}))
-        }
-        "list-repurpose-items-tool" => {
-            let rows = sqlx::query_scalar::<_, Value>(
-                r#"select to_jsonb(i) from public.repurposing_items i
-                   where i.workspace_id = $1 and i.workflow_id = $2
-                   order by i.created_at desc limit 30"#,
-            )
-            .bind(ws)
-            .bind(uuid_arg(args, "repurpose_id")?)
-            .fetch_all(pool)
-            .await?;
-            Ok(json!({"items": rows}))
-        }
-        "list-repurpose-source-formats-tool" => Ok(json!({
-            "formats": ["reel", "post", "video", "story"],
-            "note": "Provider-dependent; Zernio-supported formats only.",
-        })),
 
         // ----- webhooks.ts --------------------------------------------------
         "list-webhooks-tool" => {
@@ -1466,6 +1068,235 @@ pub async fn execute_tool(
             )
             .await;
         }
+        // ----- automation.rs ----------------------------------------------
+        "list-automation-rules" => {
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let rows = crate::handler::automation::list_rules(State(state), user).await?;
+            Ok(Value::Array(rows.0))
+        }
+        "create-automation-rule" => {
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let (_, row) =
+                crate::handler::automation::create_rule(State(state), user, Json(args.clone()))
+                    .await?;
+            Ok(row.0)
+        }
+        "update-automation-rule" => {
+            let rule_id = uuid_arg(args, "rule_id")?;
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let row = crate::handler::automation::update_rule(
+                State(state),
+                user,
+                Path(rule_id),
+                Json(args.clone()),
+            )
+            .await?;
+            Ok(row.0)
+        }
+        "delete-automation-rule" => {
+            let rule_id = uuid_arg(args, "rule_id")?;
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let status =
+                crate::handler::automation::delete_rule(State(state), user, Path(rule_id)).await?;
+            Ok(json!({"deleted": rule_id, "status": status.as_u16()}))
+        }
+        "get-automation-settings" => {
+            let account_id = uuid_arg(args, "account_id")?;
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let row =
+                crate::handler::automation::get_settings(State(state), user, Path(account_id))
+                    .await?;
+            Ok(row.0)
+        }
+        "upsert-automation-settings" => {
+            let account_id = uuid_arg(args, "account_id")?;
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let row = crate::handler::automation::upsert_settings(
+                State(state),
+                user,
+                Path(account_id),
+                Json(args.clone()),
+            )
+            .await?;
+            Ok(row.0)
+        }
+        "list-automation-logs" => {
+            let query = crate::handler::automation::LogQuery {
+                account_id: opt_uuid_arg(args, "account_id")?,
+                rule_id: opt_uuid_arg(args, "rule_id")?,
+                status: opt_str(args, "status").map(str::to_string),
+                limit: args.get("limit").and_then(Value::as_i64),
+            };
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let rows =
+                crate::handler::automation::list_logs(State(state), user, Query(query)).await?;
+            Ok(Value::Array(rows.0))
+        }
+
+        // ----- rag.rs -------------------------------------------------------
+        "ask-knowledge" => {
+            let payload: crate::handler::rag::AskRequest = serde_json::from_value(args.clone())
+                .map_err(|error| {
+                    ApiError::bad_request(format!("invalid ask-knowledge arguments: {error}"))
+                })?;
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let answer =
+                crate::handler::rag::ask(State(state), HeaderMap::new(), user, Json(payload))
+                    .await?;
+            Ok(answer.0)
+        }
+        "ingest-pdf-knowledge" => {
+            let mut payload = serde_json::Map::new();
+            payload.insert("source_name".into(), json!(str_arg(args, "name")?));
+            for key in ["object_key", "mime_type", "content_base64"] {
+                if let Some(value) = args.get(key) {
+                    payload.insert(key.into(), value.clone());
+                }
+            }
+            let request: crate::handler::rag::PdfIngestRequest =
+                serde_json::from_value(Value::Object(payload)).map_err(|error| {
+                    ApiError::bad_request(format!(
+                        "invalid ingest-pdf-knowledge arguments: {error}"
+                    ))
+                })?;
+            let (state, user) = mcp_runtime(pool, user_id, access)?;
+            let ingested = crate::handler::rag::pdf_ingest(
+                State(state),
+                HeaderMap::new(),
+                user,
+                Json(request),
+            )
+            .await?;
+            Ok(ingested.0)
+        }
+
+        // ----- cost.rs ------------------------------------------------------
+        "get-cost-report" => {
+            let parse_time = |key: &str| -> ApiResult<Option<OffsetDateTime>> {
+                match opt_str(args, key) {
+                    None => Ok(None),
+                    Some(raw) => OffsetDateTime::parse(raw, &Rfc3339).map(Some).map_err(|_| {
+                        ApiError::bad_request(format!("'{key}' must be an RFC 3339 timestamp"))
+                    }),
+                }
+            };
+            crate::service::cost::report(
+                pool,
+                ws,
+                parse_time("from")?,
+                parse_time("to")?,
+                opt_str(args, "group_by").unwrap_or("provider"),
+            )
+            .await
+        }
+        "get-budget-status" => {
+            let limit_cents = args
+                .get("limit_cents")
+                .and_then(Value::as_i64)
+                .ok_or_else(|| ApiError::bad_request("'limit_cents' is required"))?;
+            crate::service::cost::budget_status(pool, ws, limit_cents).await
+        }
+
+        // ----- durable queue and workflow studio ---------------------------
+        "enqueue-automation-event" => {
+            let key = idempotency_key(ws, name, args);
+            let payload = crate::jobs::scrub_secrets(args);
+            let job_id =
+                crate::jobs::enqueue(pool, ws, "process_automation_event", &key, payload).await?;
+            Ok(json!({"queued": true, "job_id": job_id}))
+        }
+        "list-workflows" => {
+            let rows = sqlx::query_scalar::<_, Value>(
+                r#"select to_jsonb(w) from public.workflows w
+                    where w.workspace_id = $1
+                    order by w.updated_at desc limit 100 offset $2"#,
+            )
+            .bind(ws)
+            .bind(offset_of(args))
+            .fetch_all(pool)
+            .await?;
+            Ok(json!({"items": rows, "page": page_of(args)}))
+        }
+        "create-workflow" => {
+            let name = str_arg(args, "name")?;
+            if name.chars().count() > 200 {
+                return Err(ApiError::bad_request(
+                    "'name' must be at most 200 characters",
+                ));
+            }
+            let nodes = value_arg(args, "nodes");
+            let edges = value_arg(args, "edges");
+            if !nodes.is_array() || !edges.is_array() {
+                return Err(ApiError::bad_request(
+                    "'nodes' and 'edges' must be JSON arrays",
+                ));
+            }
+            Ok(sqlx::query_scalar::<_, Value>(
+                r#"insert into public.workflows
+                        (workspace_id, name, nodes, edges, enabled, created_by)
+                    values ($1, $2, $3, $4, $5, $6)
+                    returning to_jsonb(workflows.*)"#,
+            )
+            .bind(ws)
+            .bind(name)
+            .bind(nodes)
+            .bind(edges)
+            .bind(bool_arg(args, "enabled", false))
+            .bind(user_id)
+            .fetch_one(pool)
+            .await?)
+        }
+        "run-workflow" => {
+            let workflow_id = uuid_arg(args, "workflow_id")?;
+            let exists: bool = sqlx::query_scalar(
+                "select exists(select 1 from public.workflows where id = $1 and workspace_id = $2)",
+            )
+            .bind(workflow_id)
+            .bind(ws)
+            .fetch_one(pool)
+            .await?;
+            if !exists {
+                return Err(ApiError::not_found("Workflow not found"));
+            }
+            // Never claim a run succeeded when no worker can execute it.
+            if !crate::jobs::DEFINITIONS.contains(&"run_workflow") {
+                return Err(ApiError::not_implemented(
+                    "Workflow execution is unavailable: no executor is registered for 'run_workflow'",
+                ));
+            }
+            let execution_id: Uuid = sqlx::query_scalar(
+                r#"insert into public.workflow_executions
+                        (workspace_id, workflow_id, status, trigger_source, input, triggered_by)
+                    values ($1, $2, 'running', 'mcp', $3, $4)
+                    returning id"#,
+            )
+            .bind(ws)
+            .bind(workflow_id)
+            .bind(crate::jobs::scrub_secrets(&value_arg(args, "input")))
+            .bind(user_id)
+            .fetch_one(pool)
+            .await?;
+            let key = idempotency_key(
+                ws,
+                name,
+                &json!({"workflow_id": workflow_id, "execution_id": execution_id}),
+            );
+            let job_id = crate::jobs::enqueue(
+                pool,
+                ws,
+                "run_workflow",
+                &key,
+                json!({
+                    "kind": "run_workflow",
+                    "workspace_id": ws,
+                    "workflow_id": workflow_id,
+                    "execution_id": execution_id,
+                }),
+            )
+            .await?;
+            Ok(json!({"execution_id": execution_id, "queued": true, "job_id": job_id}))
+        }
+
         other => Err(ApiError::not_implemented(format!(
             "MCP tool '{other}' is not implemented"
         ))),

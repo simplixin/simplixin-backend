@@ -1,13 +1,6 @@
-use crate::handler::crud::{
-    list, create, get_one, update, delete,
-    TableConfig,
-};
+use crate::handler::crud::{TableConfig, create, delete, get_one, list, update};
 use crate::state::AppState;
-use axum::{
-    Router,
-    extract::Extension,
-    routing::get
-};
+use axum::{Router, extract::Extension, routing::get};
 
 pub fn routes(config: TableConfig) -> Router<AppState> {
     Router::new()

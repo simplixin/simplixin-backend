@@ -1,10 +1,5 @@
 use crate::state::AppState;
-use axum::{
-    Json,
-    extract::State,
-    http::StatusCode,
-    response::IntoResponse,
-};
+use axum::{Json, extract::State, http::StatusCode, response::IntoResponse};
 
 pub async fn root() -> &'static str {
     "welcome to simplixin backend api"

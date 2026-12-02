@@ -1,12 +1,8 @@
-use crate::state::AppState;
 use crate::handler::crud;
 use crate::handler::media;
+use crate::state::AppState;
 
-use axum::{
-    Router,
-    extract::Extension,
-    routing::get,
-};
+use axum::{Router, extract::Extension, routing::get};
 
 pub fn media_routes() -> Router<AppState> {
     Router::new()

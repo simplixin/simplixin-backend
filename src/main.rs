@@ -8,10 +8,10 @@ mod jobs;
 mod mcp;
 mod openapi;
 mod provider;
+mod routes;
 mod service;
 mod state;
 mod storage;
-mod routes;
 
 use config::Config;
 use state::AppState;

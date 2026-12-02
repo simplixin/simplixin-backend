@@ -49,7 +49,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&config.database_url_pooled)
         .await?;
 
-    let address = format!("{}:{}", config.app_base_url, config.port);
+    // APP_BASE_URL is for links/redirects, not for binding the socket.
+    let address = format!("0.0.0.0:{}", config.port);
     let listener = TcpListener::bind(&address).await?;
     let state = AppState::new(pool, config);
     tokio::spawn(jobs::run_worker(state.clone()));

@@ -51,6 +51,63 @@ impl ZernioProvider {
             .await
             .map_err(|e| ApiError::unavailable(format!("Zernio request failed: {e}")))
     }
+
+    /// Percent-encode a single path segment. Platform ids are opaque strings:
+    /// encoding keeps them from breaking out of the URL path, and avoids any
+    /// dependency on caller-supplied escaping.
+    fn path_segment(value: &str) -> ApiResult<String> {
+        if value.is_empty() {
+            return Err(ApiError::bad_request("Zernio id must not be empty"));
+        }
+        let mut out = String::with_capacity(value.len());
+        for &byte in value.as_bytes() {
+            match byte {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                    out.push(byte as char)
+                }
+                _ => out.push_str(&format!("%{byte:02X}")),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Shared POST helper for inbox writes. A 429 is surfaced distinctly so the
+    /// automation job can record `failed_429`; other failures are `provider_error`.
+    /// Response bodies are never logged: they may echo credentials or user data.
+    async fn post_inbox_json(
+        &self,
+        ctx: &ProviderContext,
+        path: &str,
+        body: &Value,
+        operation: &str,
+    ) -> ApiResult<Value> {
+        let response = self
+            .request(ctx, reqwest::Method::POST, path, Some(body))
+            .await?;
+        let status = response.status();
+        if status == StatusCode::TOO_MANY_REQUESTS {
+            let retry_after = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok())
+                .and_then(|v| v.parse::<u64>().ok());
+            return Err(
+                ApiError::rate_limited(format!("Zernio rate limited {operation}"))
+                    .with_details(serde_json::json!({"retry_after_seconds": retry_after})),
+            );
+        }
+        if !status.is_success() {
+            return Err(ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "provider_error",
+                format!("Zernio {operation} failed with status {}", status.as_u16()),
+            ));
+        }
+        response
+            .json::<Value>()
+            .await
+            .map_err(|e| ApiError::internal(format!("Invalid Zernio {operation} response: {e}")))
+    }
 }
 
 #[async_trait]
@@ -365,6 +422,60 @@ impl SocialProvider for ZernioProvider {
             .json()
             .await
             .map_err(|e| ApiError::internal(e.to_string()))
+    }
+
+    async fn send_private_reply(
+        &self,
+        ctx: &ProviderContext,
+        post_id: &str,
+        comment_id: &str,
+        text: &str,
+        link: Option<&str>,
+    ) -> ApiResult<Value> {
+        let post = Self::path_segment(post_id)?;
+        let comment = Self::path_segment(comment_id)?;
+        let body = serde_json::json!({"text": text, "link": link});
+        self.post_inbox_json(
+            ctx,
+            &format!("/inbox/comments/{post}/{comment}/private-reply"),
+            &body,
+            "private reply",
+        )
+        .await
+    }
+
+    async fn reply_to_comment(
+        &self,
+        ctx: &ProviderContext,
+        post_id: &str,
+        text: &str,
+    ) -> ApiResult<Value> {
+        let post = Self::path_segment(post_id)?;
+        let body = serde_json::json!({"text": text});
+        self.post_inbox_json(
+            ctx,
+            &format!("/inbox/comments/{post}"),
+            &body,
+            "comment reply",
+        )
+        .await
+    }
+
+    async fn send_inbox_message(
+        &self,
+        ctx: &ProviderContext,
+        conversation_id: &str,
+        text: &str,
+    ) -> ApiResult<Value> {
+        let conversation = Self::path_segment(conversation_id)?;
+        let body = serde_json::json!({"text": text});
+        self.post_inbox_json(
+            ctx,
+            &format!("/inbox/conversations/{conversation}/messages"),
+            &body,
+            "inbox message",
+        )
+        .await
     }
 
     async fn verify_webhook(

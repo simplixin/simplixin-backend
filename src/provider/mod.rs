@@ -135,6 +135,36 @@ pub trait SocialProvider: Send + Sync {
     ) -> ApiResult<Vec<Value>>;
     #[allow(dead_code)]
     async fn get_analytics(&self, ctx: &ProviderContext, query: &Value) -> ApiResult<Value>;
+
+    /// Send a private reply to an individual comment (comment-to-DM).
+    #[allow(dead_code)]
+    async fn send_private_reply(
+        &self,
+        ctx: &ProviderContext,
+        post_id: &str,
+        comment_id: &str,
+        text: &str,
+        link: Option<&str>,
+    ) -> ApiResult<Value>;
+
+    /// Reply publicly to a comment on a post (keyword-triggered reply).
+    #[allow(dead_code)]
+    async fn reply_to_comment(
+        &self,
+        ctx: &ProviderContext,
+        post_id: &str,
+        text: &str,
+    ) -> ApiResult<Value>;
+
+    /// Send a message into an existing inbox conversation (DM keyword flow).
+    #[allow(dead_code)]
+    async fn send_inbox_message(
+        &self,
+        ctx: &ProviderContext,
+        conversation_id: &str,
+        text: &str,
+    ) -> ApiResult<Value>;
+
     async fn verify_webhook(
         &self,
         secret: &str,

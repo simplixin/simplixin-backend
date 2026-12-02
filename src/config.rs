@@ -30,8 +30,12 @@ pub struct Config {
     pub embedding_dimensions: usize,
     pub embedding_base_url: String,
     pub embedding_api_key: Option<String>,
-    /// Chat/completions model used by RAG answers and AI MCP tools.
+    /// Chat/completions model used by RAG answers, agents and AI MCP tools.
     pub chat_model: String,
+    /// `openai` or `google` (both use OpenAI-compatible REST endpoints).
+    pub chat_provider: String,
+    pub chat_base_url: String,
+    pub chat_api_key: Option<String>,
     pub google_client_id: Option<String>,
     #[allow(dead_code)]
     pub google_client_secret: Option<String>,
@@ -71,6 +75,41 @@ impl Config {
             env_opt("DATABASE_URL").ok_or_else(|| "DATABASE_URL must be set".to_string())?;
         let jwt_secret =
             env_opt("JWT_SECRET").ok_or_else(|| "JWT_SECRET must be set".to_string())?;
+
+        let embedding_provider = env_or("EMBEDDING_PROVIDER", "openai");
+        let (embedding_model_default, embedding_dimensions_default, embedding_base_default) =
+            match embedding_provider.as_str() {
+                "google" => (
+                    "text-embedding-004",
+                    768,
+                    "https://generativelanguage.googleapis.com/v1beta/openai",
+                ),
+                _ => ("text-embedding-3-small", 1536, "https://api.openai.com/v1"),
+            };
+        let chat_provider = env::var("CHAT_PROVIDER")
+            .or_else(|_| env::var("AI_PROVIDER"))
+            .unwrap_or_else(|_| embedding_provider.clone());
+        let (chat_model_default, chat_base_default) = match chat_provider.as_str() {
+            "google" => (
+                "gemini-2.0-flash",
+                "https://generativelanguage.googleapis.com/v1beta/openai",
+            ),
+            _ => ("gpt-4o-mini", "https://api.openai.com/v1"),
+        };
+        let embedding_api_key = env_opt("EMBEDDING_API_KEY")
+            .or_else(|| env_opt("AI_API_KEY"))
+            .or_else(|| match embedding_provider.as_str() {
+                "google" => env_opt("GOOGLE_API_KEY"),
+                _ => env_opt("OPENAI_API_KEY"),
+            });
+        let chat_api_key = env_opt("CHAT_API_KEY")
+            .or_else(|| env_opt("AI_API_KEY"))
+            .or_else(|| match chat_provider.as_str() {
+                "google" => env_opt("GOOGLE_API_KEY"),
+                _ => env_opt("OPENAI_API_KEY"),
+            })
+            .or_else(|| embedding_api_key.clone());
+
         Ok(Self {
             database_url_pooled: env_opt("DATABASE_URL_POOLED")
                 .unwrap_or_else(|| database_url.clone()),
@@ -97,14 +136,20 @@ impl Config {
             r2_bucket: env_opt("R2_BUCKET"),
             r2_public_bucket: env_opt("R2_PUBLIC_BUCKET"),
             r2_public_base_url: env_opt("R2_PUBLIC_BASE_URL"),
-            embedding_provider: env_or("EMBEDDING_PROVIDER", "openai"),
-            embedding_model: env_or("EMBEDDING_MODEL", "text-embedding-3-small"),
-            embedding_dimensions: env_or("EMBEDDING_DIMENSIONS", "1536")
-                .parse()
-                .unwrap_or(1536),
-            embedding_base_url: env_or("EMBEDDING_BASE_URL", "https://api.openai.com/v1"),
-            embedding_api_key: env_opt("EMBEDDING_API_KEY").or_else(|| env_opt("OPENAI_API_KEY")),
-            chat_model: env_or("CHAT_MODEL", "gpt-4o-mini"),
+            embedding_provider,
+            embedding_model: env_or("EMBEDDING_MODEL", embedding_model_default),
+            embedding_dimensions: env_or(
+                "EMBEDDING_DIMENSIONS",
+                &embedding_dimensions_default.to_string(),
+            )
+            .parse()
+            .unwrap_or(embedding_dimensions_default),
+            embedding_base_url: env_or("EMBEDDING_BASE_URL", embedding_base_default),
+            embedding_api_key,
+            chat_model: env_or("CHAT_MODEL", chat_model_default),
+            chat_provider,
+            chat_base_url: env_or("CHAT_BASE_URL", chat_base_default),
+            chat_api_key,
             google_client_id: env_opt("GOOGLE_CLIENT_ID"),
             google_client_secret: env_opt("GOOGLE_CLIENT_SECRET"),
             github_client_id: env_opt("GITHUB_CLIENT_ID"),

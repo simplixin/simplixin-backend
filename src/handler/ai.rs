@@ -7,7 +7,7 @@
 use crate::{
     auth::AuthUser,
     error::{ApiError, ApiResult},
-    service::{entitlement, idempotency, tenancy},
+    service::{cost, entitlement, idempotency, tenancy},
     state::AppState,
 };
 use axum::{
@@ -439,17 +439,159 @@ pub async fn agent_execute(
     headers: HeaderMap,
     user: AuthUser,
     Path(id): Path<Uuid>,
+    payload: Option<Json<Value>>,
 ) -> ApiResult<Json<Value>> {
     let workspace = workspace_for(&state, &headers, &user).await?;
-    get_row(&state.pool, "agents", id, Some(workspace)).await?;
+    let agent = get_row(&state.pool, "agents", id, Some(workspace)).await?;
     require_any_entitlement(&state, user.id, workspace, &["ai_growth", "ai_assistant"]).await?;
 
-    // Agent execution is not implemented by any worker yet. Embedding jobs are
-    // only appropriate for the knowledge reindex flow, so do not enqueue one
-    // here and never fabricate an execution row or result.
-    Err(ApiError::not_implemented(
-        "Agent execution is not available yet; no execution was created",
-    ))
+    let body = payload
+        .map(|Json(value)| value)
+        .unwrap_or_else(|| json!({}));
+    let prompt = body
+        .get("prompt")
+        .and_then(Value::as_str)
+        .unwrap_or("Describe what you need help with.")
+        .trim()
+        .to_string();
+    if prompt.is_empty() || prompt.chars().count() > 8_000 {
+        return Err(ApiError::validation("prompt must be 1..8000 characters"));
+    }
+    let trigger_type = body
+        .get("trigger_type")
+        .and_then(Value::as_str)
+        .unwrap_or("manual");
+    if !matches!(
+        trigger_type,
+        "manual" | "schedule" | "webhook" | "mcp" | "agent"
+    ) {
+        return Err(ApiError::validation("invalid trigger_type"));
+    }
+    let config = agent.get("config").cloned().unwrap_or_else(|| json!({}));
+    let system = config
+        .get("system_prompt")
+        .and_then(Value::as_str)
+        .unwrap_or("You are a helpful social media assistant. Be concise and practical.");
+
+    let mut tx = tenancy::scoped_tx(&state.pool, user.id, Some(workspace)).await?;
+    let execution_id: Uuid = sqlx::query_scalar(
+        r#"insert into public.agent_executions
+              (workspace_id, agent_id, trigger_type, status, started_at, metadata)
+           values ($1, $2, $3::text, 'running', now(), $4)
+           returning id"#,
+    )
+    .bind(workspace)
+    .bind(id)
+    .bind(trigger_type)
+    .bind(json!({"provider": state.config.chat_provider, "model": state.config.chat_model}))
+    .fetch_one(&mut *tx)
+    .await?;
+
+    let session_id: Uuid = match body
+        .get("session_id")
+        .and_then(Value::as_str)
+        .and_then(|raw| raw.parse::<Uuid>().ok())
+    {
+        Some(candidate) => {
+            let valid = sqlx::query_scalar::<_, bool>(
+                "select exists(select 1 from public.agent_sessions where id = $1 and workspace_id = $2 and agent_id = $3)",
+            )
+            .bind(candidate)
+            .bind(workspace)
+            .bind(id)
+            .fetch_one(&mut *tx)
+            .await?;
+            if !valid {
+                return Err(ApiError::not_found("Agent session not found"));
+            }
+            candidate
+        }
+        None => {
+            sqlx::query_scalar::<_, Uuid>(
+                r#"insert into public.agent_sessions (workspace_id, agent_id, user_id, title)
+                   values ($1, $2, $3, $4) returning id"#,
+            )
+            .bind(workspace)
+            .bind(id)
+            .bind(user.id)
+            .bind(format!("Run {}", &execution_id.to_string()[..8]))
+            .fetch_one(&mut *tx)
+            .await?
+        }
+    };
+
+    sqlx::query(
+        "insert into public.agent_messages (session_id, role, content) values ($1, 'user', $2)",
+    )
+    .bind(session_id)
+    .bind(prompt.as_str())
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let (answer, usage) = match crate::ai::rag::chat_completion(&state, system, &prompt).await {
+        Ok(result) => result,
+        Err(error) => {
+            sqlx::query(
+                "update public.agent_executions set status = 'failed', finished_at = now(), error = $2 where id = $1",
+            )
+            .bind(execution_id)
+            .bind(json!({"message": error.body.error}))
+            .execute(&state.pool)
+            .await?;
+            return Err(error);
+        }
+    };
+
+    let mut tx = tenancy::scoped_tx(&state.pool, user.id, Some(workspace)).await?;
+    sqlx::query(
+        "insert into public.agent_messages (session_id, role, content, token_usage) values ($1, 'assistant', $2, $3)",
+    )
+    .bind(session_id)
+    .bind(answer.as_str())
+    .bind(&usage)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "update public.agent_executions set status = 'succeeded', session_id = $2, finished_at = now(), metadata = metadata || $3 where id = $1",
+    )
+    .bind(execution_id)
+    .bind(session_id)
+    .bind(json!({"answer_length": answer.chars().count(), "usage": usage}))
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    let total_tokens = usage
+        .get("total_tokens")
+        .and_then(Value::as_f64)
+        .unwrap_or(0.0);
+    if total_tokens > 0.0
+        && let Err(error) = cost::record(
+            &state.pool,
+            workspace,
+            &state.config.chat_provider,
+            "chat",
+            total_tokens / 1000.0,
+            "1k_tokens",
+            Some(&execution_id.to_string()),
+            json!({"agent_id": id, "session_id": session_id, "model": state.config.chat_model}),
+            None,
+            Some(user.id),
+        )
+        .await
+    {
+        tracing::warn!(?error, "agent cost event could not be recorded");
+    }
+
+    Ok(Json(json!({
+        "execution_id": execution_id,
+        "session_id": session_id,
+        "status": "succeeded",
+        "answer": answer,
+        "provider": state.config.chat_provider,
+        "model": state.config.chat_model,
+    })))
 }
 
 pub async fn agent_execution_get(

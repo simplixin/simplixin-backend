@@ -9,7 +9,7 @@ use crate::{
     error::{ApiError, ApiResult},
     state::AppState,
 };
-use serde_json::Value;
+use serde_json::{Value, json};
 
 /// Extract plain text from an in-memory PDF.
 pub fn extract_pdf_text(bytes: &[u8]) -> ApiResult<String> {
@@ -78,42 +78,28 @@ pub async fn embed_texts(state: &AppState, texts: &[String]) -> ApiResult<Vec<Ve
 ///
 /// The system prompt forbids outside knowledge and requires the literal answer
 /// "I don't know" when the contexts are insufficient.
-pub async fn chat_answer(
+/// Send a chat completion to the configured provider and return the assistant
+/// text together with the provider's `usage` object (for metering).
+pub async fn chat_completion(
     state: &AppState,
-    question: &str,
-    contexts: &[String],
-) -> ApiResult<String> {
+    system: &str,
+    user: &str,
+) -> ApiResult<(String, Value)> {
     let api_key = state
         .config
-        .embedding_api_key
+        .chat_api_key
         .as_ref()
         .ok_or_else(|| ApiError::unavailable("Chat API key is not configured"))?;
     let endpoint = format!(
         "{}/chat/completions",
-        state.config.embedding_base_url.trim_end_matches('/')
+        state.config.chat_base_url.trim_end_matches('/')
     );
-
-    let excerpts = contexts
-        .iter()
-        .enumerate()
-        .map(|(index, context)| format!("[{}]\n{}", index + 1, context))
-        .collect::<Vec<_>>()
-        .join("\n\n");
-    let system = "You answer questions using only the numbered context excerpts supplied with the question. \
-                  Do not use outside knowledge and never invent, guess, or assume facts that are not in the excerpts. \
-                  If the excerpts do not contain enough information to answer, reply with exactly: I don't know. \
-                  Otherwise be concise and stick to what the excerpts actually say.";
-    let user = format!(
-        "Context excerpts:\n{excerpts}\n\nQuestion: {question}\n\nAnswer using the excerpts only."
-    );
-    let model = state.config.chat_model.clone();
-
     let response = state
         .http
         .post(endpoint)
         .bearer_auth(api_key)
-        .json(&serde_json::json!({
-            "model": model,
+        .json(&json!({
+            "model": state.config.chat_model,
             "messages": [
                 {"role": "system", "content": system},
                 {"role": "user", "content": user},
@@ -147,7 +133,31 @@ pub async fn chat_answer(
         .ok_or_else(|| {
             ApiError::unavailable("Chat completion response contained no assistant message")
         })?;
-    Ok(answer.trim().to_string())
+    let usage = body.get("usage").cloned().unwrap_or_else(|| json!({}));
+    Ok((answer.trim().to_string(), usage))
+}
+
+/// Answer a question strictly from the supplied context excerpts.
+pub async fn chat_answer(
+    state: &AppState,
+    question: &str,
+    contexts: &[String],
+) -> ApiResult<String> {
+    let excerpts = contexts
+        .iter()
+        .enumerate()
+        .map(|(index, context)| format!("[{}]\n{}", index + 1, context))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+    let system = "You answer questions using only the numbered context excerpts supplied with the question. \
+                  Do not use outside knowledge and never invent, guess, or assume facts that are not in the excerpts. \
+                  If the excerpts do not contain enough information to answer, reply with exactly: I don't know. \
+                  Otherwise be concise and stick to what the excerpts actually say.";
+    let user = format!(
+        "Context excerpts:\n{excerpts}\n\nQuestion: {question}\n\nAnswer using the excerpts only."
+    );
+    let (answer, _usage) = chat_completion(state, system, &user).await?;
+    Ok(answer)
 }
 
 #[cfg(test)]

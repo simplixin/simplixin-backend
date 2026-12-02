@@ -18,6 +18,7 @@ pub struct EmbeddingService {
     endpoint: String,
     model: String,
     dimensions: usize,
+    provider: String,
     api_key: Option<String>,
     http: reqwest::Client,
 }
@@ -29,6 +30,7 @@ impl EmbeddingService {
             endpoint: config.embedding_base_url.trim_end_matches('/').to_string(),
             model: config.embedding_model.clone(),
             dimensions: config.embedding_dimensions,
+            provider: config.embedding_provider.clone(),
             api_key: config.embedding_api_key.clone(),
             http,
         }
@@ -45,15 +47,16 @@ impl EmbeddingService {
             .as_ref()
             .ok_or_else(|| ApiError::unavailable("Embedding API key is not configured"))?;
 
+        // Google's OpenAI-compatible endpoint does not accept `dimensions`.
+        let mut body = serde_json::json!({"model": self.model, "input": texts});
+        if self.provider != "google" {
+            body["dimensions"] = serde_json::json!(self.dimensions);
+        }
         let response = self
             .http
             .post(format!("{}/embeddings", self.endpoint))
             .bearer_auth(api_key)
-            .json(&serde_json::json!({
-                "model": self.model,
-                "input": texts,
-                "dimensions": self.dimensions,
-            }))
+            .json(&body)
             .send()
             .await
             .map_err(|err| {

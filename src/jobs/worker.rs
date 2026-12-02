@@ -1,6 +1,7 @@
 //! Job worker loop: claim due runs from Postgres, execute their definition,
 //! and record success, retry, or dead-letter outcomes.
 
+use super::automation::process_automation_event;
 use super::handlers::{
     cleanup_media, collect_analytics, dispatch_webhook, fetch_rss_feed, generate_embeddings,
     poll_repurposing, publish_social_post, sync_provider_status,
@@ -251,6 +252,7 @@ async fn execute(state: &AppState, job: &ClaimedJob) -> ApiResult<Value> {
         "generate_embeddings" => generate_embeddings(state, workspace_id).await,
         "dispatch_webhook" => dispatch_webhook(state, workspace_id, &job.payload).await,
         "cleanup_media" => cleanup_media(state).await,
+        "process_automation_event" => process_automation_event(state, &job.payload).await,
         other => Err(ApiError::internal(format!(
             "Unknown job definition '{other}'"
         ))),

@@ -7,8 +7,10 @@
 //! catalog-driven exponential backoff, and exhausted runs are dead-lettered.
 //! Long-running work never executes inside a request handler.
 
+mod automation;
 mod fallback;
 mod handlers;
+mod rag;
 mod worker;
 
 pub use fallback::run_publish_fallbacks;
@@ -46,6 +48,7 @@ pub(crate) const DEFINITIONS: &[&str] = &[
     "generate_embeddings",
     "dispatch_webhook",
     "cleanup_media",
+    "process_automation_event",
 ];
 
 /// One statement: insert-or-reuse. The `union all` branch returns the existing

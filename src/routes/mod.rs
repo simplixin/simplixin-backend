@@ -133,6 +133,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::handler::automation::routes())
         .merge(crate::handler::rag::routes())
         .merge(crate::handler::cost::routes())
+        .merge(crate::handler::workflow::routes())
         .merge(crud::crud_routes())
         .merge(frontend_aliases())
         .layer(Extension(keys))
@@ -153,7 +154,6 @@ fn frontend_aliases() -> Router<AppState> {
     alias!("/posts", "social_posts");
     alias!("/create/ideas", "content_ideas");
     alias!("/create/templates", "content_templates");
-    alias!("/create/feeds", "rss_feeds");
     router = router.nest("/media", media::media_routes());
     alias!("/channels", "social_accounts");
     router

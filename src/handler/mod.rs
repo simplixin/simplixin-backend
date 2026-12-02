@@ -13,4 +13,5 @@ pub mod page;
 pub mod posts;
 pub mod rag;
 pub mod webhooks;
+pub mod workflow;
 pub mod workspace;

@@ -12,6 +12,7 @@ mod fallback;
 mod handlers;
 mod rag;
 mod worker;
+mod workflow;
 
 pub use fallback::run_publish_fallbacks;
 pub use worker::{enqueue, run_worker};
@@ -49,6 +50,7 @@ pub(crate) const DEFINITIONS: &[&str] = &[
     "dispatch_webhook",
     "cleanup_media",
     "process_automation_event",
+    "run_workflow",
 ];
 
 /// One statement: insert-or-reuse. The `union all` branch returns the existing

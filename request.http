@@ -965,3 +965,141 @@ Authorization: Bearer {{token}}
 ### 176. Frontend channels (social accounts) list
 GET {{baseurl}}/channels
 Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## AUTOMATION (comment-to-DM / keyword replies)
+## ---------------------------------------------------------------------------
+
+### 180. List automation rules
+GET {{baseurl}}/v1/automation/rules
+Authorization: Bearer {{token}}
+
+### 181. Create a comment-to-DM rule
+POST {{baseurl}}/v1/automation/rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "account_id": "{{otherId}}",
+  "brand_id": "{{otherId}}",
+  "trigger_type": "comment_any",
+  "reply_dm_text": "Thanks for commenting! Check your DMs.",
+  "reply_dm_link": "https://example.test/offer",
+  "cooldown_hours": 24,
+  "priority": 100,
+  "is_active": true
+}
+
+### 182. Automation delivery log
+GET {{baseurl}}/v1/automation/logs
+Authorization: Bearer {{token}}
+
+### 183. Per-account automation settings
+PUT {{baseurl}}/v1/automation/settings/{{otherId}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "is_enabled": true,
+  "default_cooldown_hours": 24,
+  "daily_dm_limit": 1000
+}
+
+## ---------------------------------------------------------------------------
+## WORKFLOW STUDIO (React Flow graph)
+## ---------------------------------------------------------------------------
+
+### 190. List workflows
+GET {{baseurl}}/v1/workflows
+Authorization: Bearer {{token}}
+
+### 191. Create a workflow graph
+POST {{baseurl}}/v1/workflows
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Welcome sequence",
+  "nodes": [
+    {"id":"trigger-1","type":"manual_trigger","position":{"x":0,"y":0},"data":{"config":{}}},
+    {"id":"delay-1","type":"delay","position":{"x":200,"y":0},"data":{"config":{"milliseconds":"1000"}}}
+  ],
+  "edges": [
+    {"id":"e1","source":"trigger-1","target":"delay-1"}
+  ],
+  "enabled": true
+}
+
+### 192. Run a workflow
+POST {{baseurl}}/v1/workflows/{{otherId}}/run
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "input": {}
+}
+
+### 193. Workflow run history
+GET {{baseurl}}/v1/workflows/{{otherId}}/executions
+Authorization: Bearer {{token}}
+
+## ---------------------------------------------------------------------------
+## PDF RAG / KNOWLEDGE
+## ---------------------------------------------------------------------------
+
+### 200. Ingest a PDF already uploaded to R2
+POST {{baseurl}}/v1/knowledge/pdf
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "source_name": "Brand guidelines",
+  "object_key": "workspaces/{{workspaceId}}/docs/brand.pdf",
+  "mime_type": "application/pdf"
+}
+
+### 201. Ask a grounded question
+POST {{baseurl}}/v1/knowledge/ask
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "question": "What is our tone of voice?",
+  "limit": 5
+}
+
+### 202. Execute an agent with the configured chat provider
+POST {{baseurl}}/v1/agents/{{otherId}}/execute
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "prompt": "Draft a short welcome reply using the brand guidelines.",
+  "trigger_type": "manual"
+}
+
+## ---------------------------------------------------------------------------
+## COST / EXPENSES
+## ---------------------------------------------------------------------------
+
+### 210. Cost report by user
+GET {{baseurl}}/v1/cost/report?group_by=user
+Authorization: Bearer {{token}}
+
+### 211. Month-to-date budget status
+GET {{baseurl}}/v1/cost/budget?limit_cents=100000
+Authorization: Bearer {{token}}
+
+### 212. Manual cost event (admin)
+POST {{baseurl}}/v1/cost/events
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "provider": "zernio",
+  "kind": "account",
+  "quantity": 1,
+  "unit": "month",
+  "reference_id": "account-{{otherId}}",
+  "metadata": {}
+}

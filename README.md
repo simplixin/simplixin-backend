@@ -34,6 +34,7 @@ Apply migrations to a clean database: `./scripts/dev-db.sh` then `for f in $(ls 
 - `docs/rust-api-status.md` — live coverage/status.
 - `docs/api/` — endpoint reference (as it is implemented).
 - `docs/frontend-wiring.md` — handoff for wiring the Next.js frontend to this API.
+- `docs/ai-providers.md` — OpenAI/Google configuration for embeddings, chat and agents.
 - `AGENTS.md` — instructions for future OpenCode sessions.
 - `docs/neon-deployment.md` — direct vs pooled connections and Render notes.
 - `docs/commit-conventions.md` — strict Conventional Commits (hook rejects generic messages).

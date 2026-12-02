@@ -28,7 +28,7 @@ Errors use `{"error": "...", "code": "...", "details": {...}?}`. The full endpoi
 | POST | `/v1/invitations/{token}/accept`, `/decline` | Respond to invite |
 
 ## Domain CRUD
-Whitelisted workspace-scoped tables expose GET/POST at the collection and GET/PATCH/DELETE at `/{id}`: `/v1/posts`, `/v1/social-accounts`, `/v1/ideas`, `/v1/idea-stages`, `/v1/labels`, `/v1/signatures`, `/v1/templates`, `/v1/feeds`, `/v1/feed-collections`, `/v1/feed-items`, `/v1/repurposes`, `/v1/media`, `/v1/inbox/conversations`, `/v1/inbox/messages`, `/v1/ads/campaigns`, `/v1/webhooks`, `/v1/webhook-logs`, `/v1/jobs`.
+Whitelisted workspace-scoped tables expose GET/POST at the collection and GET/PATCH/DELETE at `/{id}`: `/v1/posts`, `/v1/social-accounts`, `/v1/ideas`, `/v1/idea-stages`, `/v1/templates`, `/v1/media`, `/v1/inbox/conversations`, `/v1/inbox/messages`, `/v1/webhooks`, `/v1/webhook-logs`, `/v1/jobs`. Legacy RSS, repurposing, ads, labels/signatures, notes and billing scaffolding tables were removed in `migrations/20261202000001_drop_legacy_tables.sql` and are no longer exposed.
 
 ## Brands (Zernio profiles)
 | Method | Path | Purpose |
@@ -70,6 +70,43 @@ A user owns exactly one workspace; workspace creation and invitation acceptance 
 | POST | `/mcp` | JSON-RPC 2.0 Streamable HTTP, workspace-scoped |
 | GET/POST | `/v1/ai/providers`, `/v1/ai/models`, `/v1/agents`, `/v1/knowledge/sources`, `/v1/knowledge/documents` | AI foundation |
 | POST | `/v1/knowledge/search`, `/v1/knowledge/documents/{id}/reindex` | pgvector search / async embedding |
+| POST | `/v1/agents/{id}/execute` | Optional `{prompt,session_id,trigger_type}`; runs the configured chat provider and records an execution |
+| POST | `/v1/knowledge/pdf` | `{source_name, object_key?\|content_base64?}` → extract, chunk, embed job |
+| POST | `/v1/knowledge/ask` | `{question,source_types?,limit?}` → grounded answer + sources |
+
+## Automation (comment-to-DM / keyword replies)
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET/POST | `/v1/automation/rules` | List/create rules |
+| GET/PATCH/DELETE | `/v1/automation/rules/{id}` | Rule detail/update/delete |
+| GET | `/v1/automation/logs` | Delivery audit log |
+| GET/PUT/PATCH | `/v1/automation/settings/{account_id}` | Per-account cooldown / daily DM limit |
+
+Inbound events are processed by the `process_automation_event` job with payload
+`{account_id, comment_id, user_id, comment_text, post_id?, conversation_id?, action?}`.
+Deliveries use Zernio's `private-reply`, comment reply, and inbox message endpoints.
+
+## Workflow studio
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET/POST | `/v1/workflows` | List/create graphs (`nodes`/`edges` JSON arrays) |
+| GET/PATCH/DELETE | `/v1/workflows/{id}` | Graph detail/update/delete |
+| POST | `/v1/workflows/{id}/run` | `{input?}` → `{execution_id,job_id,status:"queued"}` |
+| GET | `/v1/workflows/{id}/executions` | Run history |
+
+The executor mirrors the frontend `lib/workflows/executor.ts`: DFS from `manual_trigger`
+nodes, `{{variables.x}}` interpolation, node kinds `delay`, `http_request` and
+`social_action` (`publish|schedule|list_posts|analytics`). Results are written to
+`workflow_executions` with `status ∈ running|success|failed`.
+
+## Cost ledger
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/v1/cost/report?group_by=user\|brand\|provider\|kind\|day&from=&to=` | Expenses in cents |
+| GET | `/v1/cost/budget?limit_cents=` | Month-to-date spend vs limit |
+| POST | `/v1/cost/events` | Manual event entry (admin) |
+
+Rates live in `cost_rates`; all seed rates are inactive until an operator sets real prices.
 
 ## Frontend compatibility
-`GET /v1/page?path=...` returns the `usePageResource` envelope `{props:{hasData,items,workspaceId,displayTimezone,filters},component:"supabase",url,version:null}`. Unprefixed aliases (`/posts`, `/create/ideas`, `/repurposes`, `/media`, `/channels`, ...) mirror the frontend's current `supabaseRequest` shim.
+`GET /v1/page?path=...` returns the `usePageResource` envelope `{props:{hasData,items,workspaceId,displayTimezone,filters},component:"supabase",url,version:null}`. Unprefixed aliases (`/posts`, `/create/ideas`, `/create/templates`, `/media`, `/channels`) mirror the frontend's current `supabaseRequest` shim. Legacy `/create/feeds` and `/repurposes` aliases were removed with their tables.

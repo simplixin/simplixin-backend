@@ -33,6 +33,18 @@ Most of roadmap §5 is implemented. Deliberately explicit gaps (no fabricated da
 - One active workspace per user is enforced in handlers and by a DB unique partial index. Extra brands require the `multiple_brands` entitlement (agency plan); manual plan activation is available at `POST /v1/subscriptions/manual`.
 - `scripts/test_all.py` exercises 150 requests across every implemented route: 139 PASS, 11 EXPECTED non-2xx (documented 401/403/404/409/422/501/503), 0 unexpected failures. `cargo test` (12), `cargo clippy -- -D warnings`, and `cargo fmt --check` are clean.
 
+## Current product features (Dec 2026)
+
+- **Agency/individual model**: one workspace per user; the plan decides whether that workspace may hold one brand (individual) or many (agency). `multiple_brands` is the DB-driven gate.
+- **Automation**: comment-to-DM, comment keyword reply and DM keyword reply with rules, logs, per-account settings, cooldown and daily limits.
+- **PDF RAG**: in-process PDF text extraction → chunks → embeddings → pgvector; query-time embedding and grounded answers with citations; OpenAI and Google providers are configurable.
+- **Agents**: configurable chat provider/model; `POST /v1/agents/{id}/execute` now performs a real completion, stores messages/execution and meters tokens.
+- **Workflow studio**: REST CRUD + durable executor matching the frontend React Flow graph; node kinds `delay`, `http_request`, `social_action`.
+- **Cost ledger**: `cost_rates` + `cost_events`, per-user/brand/provider/day reports and budget status.
+- **Schema**: 26 legacy tables dropped; MCP pruned to 74 tools (33 legacy removed, 15 AI-first added).
+
+Verification: `cargo check`, `cargo test` (22 tests), `cargo clippy -- -D warnings`, `cargo fmt --check` all clean.
+
 ## Known gaps
 
 - Frontend still uses the Supabase JS client; switching it to the Rust base URL requires introducing an API-base env var in the frontend repo (there is none today).

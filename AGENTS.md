@@ -31,9 +31,11 @@ Rust/axum + Postgres replacement for the Simplixin (ex-TryPost) Supabase backend
 - `axum` panics at router build on overlapping method routes. Media is mounted once via `media_routes()` (which keeps the custom R2-deleting DELETE handler), not also via the generic CRUD nest.
 - `scripts/dev-db.sh` performs the Supabase-image-specific grants required before migrations; `scripts/smoke.sh` exercises register/login/workspaces/page against a running server.
 - Neon: migrations use the direct `DATABASE_URL` (session advisory lock); app traffic uses `DATABASE_URL_POOLED` (PgBouncer transaction mode — no session `SET`). SQLx needs `tls-rustls`. `20261117000000_neon_compat.sql` puts `extensions` on the role `search_path` so pgvector resolves. See `docs/neon-deployment.md`.
+- AI providers are configured by `EMBEDDING_PROVIDER` and `CHAT_PROVIDER` (`openai` or `google`); see `docs/ai-providers.md`. The pgvector column has no fixed dimension so provider switches need no migration.
+- Workflow graphs match the frontend React Flow shape (`nodes`/`edges` JSON arrays); the executor is `src/jobs/workflow.rs`. See `docs/frontend-wiring.md`.
 
 ## Docs to maintain
-- Keep `PROGRESS.md`, `README.md`, `docs/api/*`, and `docs/rust-api-status.md` current. The legacy docs claim 86 MCP tools; the code registers 92 (see status doc).
+- Keep `PROGRESS.md`, `README.md`, `docs/api/*`, `docs/ai-providers.md`, and `docs/rust-api-status.md` current. MCP was pruned from 92 legacy tools to 74 AI-first tools (see status doc).
 
 ## External paths (referenced by the docs, not in this repo)
 - `/home/byte/Documents/node/ola` — the Next.js frontend; `lib/simplixin-services.ts` defines the response shapes the API must match.

@@ -57,4 +57,14 @@
 - Migrated a fresh Neon dev branch: 18 migrations, 89 tables, extensions in `extensions`, roles created, `search_path` verified.
 - Verified against Neon: smoke test passes; `scripts/test_all.py` 150 requests / 140 PASS / 10 expected / 0 failures. PgBouncer connections confirmed for app traffic; global profile uniqueness held (one linked Default profile).
 
-Remaining: frontend cutover, OAuth credentials, and a formal frontend parity suite. R2/embedding credentials are now present in `.env` but provider paths were not exercised in this pass.
+## 2026-12-02 — AI-first product completion
+
+- Finished the PDF RAG pipeline: PDF bytes → extracted text → deterministic overlapping chunks → embeddings → pgvector, plus request-time query embedding and grounded chat answers with sources.
+- Made AI configurable: `EMBEDDING_PROVIDER`/`CHAT_PROVIDER` support `openai` and `google` via OpenAI-compatible endpoints with provider-aware model/dimension defaults and keys. The pgvector column is now dimension-agnostic.
+- Implemented configurable agent execution (chat completion, session/message persistence, execution status, best-effort token cost metering) in place of the `not_implemented` stub.
+- Implemented the workflow studio from the frontend contract: REST CRUD, graph validation, durable `run_workflow` job, DFS executor with interpolation, `delay`/`http_request`/`social_action` nodes, and execution history.
+- Added the automation engine (comment-to-DM / keyword replies), cost ledger with configurable rates, and per-user/brand/provider/day expense reports.
+- Dropped 26 unused legacy tables and their CRUD routes; removed stale `/create/feeds` and `/repurposes` aliases; MCP pruned to 74 AI-first tools.
+- Verification: `cargo check`, 22 tests, `cargo clippy -- -D warnings`, `cargo fmt --check` all clean.
+
+Remaining: apply the new migrations to the Neon dev branch, live end-to-end tests with real provider credentials, frontend wiring to `/v1/*`, set real `cost_rates`, and add SDK parity for the new provider messaging methods.

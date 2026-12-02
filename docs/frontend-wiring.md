@@ -228,6 +228,27 @@ temporary compatibility routes — prefer the `/v1/*` paths in new code.
 7. Remove `createBrowserClient`/`createServerClient` imports once all 42 call sites are
    migrated (grep: `grep -rl 'createBrowserClient\|createServerClient\|supabase.from\|supabaseRequest' --include='*.ts' --include='*.tsx' .`).
 
+## 5b. New product endpoints (frontend work needed)
+
+The frontend currently has no UI for these; the Rust API is ready:
+
+- Workflow studio: `GET/POST /v1/workflows`, `GET/PATCH/DELETE /v1/workflows/{id}`,
+  `POST /v1/workflows/{id}/run`, `GET /v1/workflows/{id}/executions`.
+  Graphs are the existing React Flow shape from `lib/workflows/types.ts`
+  (`nodes`/`edges` JSON arrays). See `docs/api/README.md`.
+- PDF knowledge: `POST /v1/knowledge/pdf` with `{source_name, object_key}` (after
+  `POST /v1/media/presign`) or `{source_name, content_base64}`, and
+  `POST /v1/knowledge/ask` with `{question, source_types?, limit?}`.
+- Agents: `POST /v1/agents/{id}/execute` accepts `{prompt, session_id?, trigger_type?}`
+  and returns `{execution_id, session_id, answer, provider, model}`.
+- Automation: `/v1/automation/rules`, `/v1/automation/logs`,
+  `/v1/automation/settings/{account_id}`.
+- Cost: `/v1/cost/report`, `/v1/cost/budget`, `/v1/cost/events`.
+
+These replace the frontend's planned `workflow-node` Edge Function: send the same
+`social_action` fields (`operation`, `platform`, `accountId`, `content`,
+`idempotencyKey`) to the Rust executor, which resolves tenancy from the JWT.
+
 ## 6. Verification
 
 Backend (already green at handoff):

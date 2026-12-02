@@ -30,6 +30,8 @@ pub struct Config {
     pub embedding_dimensions: usize,
     pub embedding_base_url: String,
     pub embedding_api_key: Option<String>,
+    /// Chat/completions model used by RAG answers and AI MCP tools.
+    pub chat_model: String,
     pub google_client_id: Option<String>,
     #[allow(dead_code)]
     pub google_client_secret: Option<String>,
@@ -102,6 +104,7 @@ impl Config {
                 .unwrap_or(1536),
             embedding_base_url: env_or("EMBEDDING_BASE_URL", "https://api.openai.com/v1"),
             embedding_api_key: env_opt("EMBEDDING_API_KEY").or_else(|| env_opt("OPENAI_API_KEY")),
+            chat_model: env_or("CHAT_MODEL", "gpt-4o-mini"),
             google_client_id: env_opt("GOOGLE_CLIENT_ID"),
             google_client_secret: env_opt("GOOGLE_CLIENT_SECRET"),
             github_client_id: env_opt("GITHUB_CLIENT_ID"),

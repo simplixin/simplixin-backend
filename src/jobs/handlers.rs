@@ -382,121 +382,12 @@ pub(crate) async fn poll_repurposing(
     }))
 }
 
-pub(crate) async fn generate_embeddings(state: &AppState, workspace_id: Uuid) -> ApiResult<Value> {
-    let api_key = state
-        .config
-        .embedding_api_key
-        .as_ref()
-        .ok_or_else(|| ApiError::unavailable("Embedding API key is not configured"))?;
-    let provider = state.config.embedding_provider.clone();
-    let model = state.config.embedding_model.clone();
-    let dimensions = state.config.embedding_dimensions;
-    if dimensions == 0 {
-        return Err(ApiError::internal("Embedding dimensions must be positive"));
-    }
-
-    let jobs: Vec<(Uuid, Uuid)> = sqlx::query_as(
-        r#"select id, document_id
-             from public.embedding_jobs
-            where workspace_id = $1
-              and status = 'queued'
-              and next_run_at <= now()
-            order by next_run_at
-            limit 10"#,
-    )
-    .bind(workspace_id)
-    .fetch_all(&state.pool)
-    .await?;
-
-    let mut documents = 0_i64;
-    for (job_id, document_id) in jobs {
-        let chunks: Vec<(Uuid, String)> = sqlx::query_as(
-            r#"select id, content
-                 from public.knowledge_chunks
-                where workspace_id = $1 and document_id = $2
-                order by chunk_index
-                limit 50"#,
-        )
-        .bind(workspace_id)
-        .bind(document_id)
-        .fetch_all(&state.pool)
-        .await?;
-
-        for (chunk_id, content) in chunks {
-            let response = state
-                .http
-                .post(format!(
-                    "{}/embeddings",
-                    state.config.embedding_base_url.trim_end_matches('/')
-                ))
-                .bearer_auth(api_key)
-                .json(&json!({"model": &model, "input": &content}))
-                .send()
-                .await
-                .map_err(|err| ApiError::unavailable(format!("Embedding request failed: {err}")))?;
-            if !response.status().is_success() {
-                return Err(ApiError::new(
-                    StatusCode::BAD_GATEWAY,
-                    "embedding_provider_error",
-                    format!(
-                        "Embedding provider returned HTTP {}",
-                        response.status().as_u16()
-                    ),
-                ));
-            }
-            let body: Value = response
-                .json()
-                .await
-                .map_err(|err| ApiError::internal(format!("Invalid embedding response: {err}")))?;
-            let numbers: Vec<f64> = body
-                .get("data")
-                .and_then(Value::as_array)
-                .and_then(|items| items.first())
-                .and_then(|item| item.get("embedding"))
-                .and_then(Value::as_array)
-                .map(|values| values.iter().filter_map(Value::as_f64).collect())
-                .unwrap_or_default();
-            if numbers.len() != dimensions {
-                return Err(ApiError::internal(format!(
-                    "Embedding provider returned {} dimensions, expected {dimensions}",
-                    numbers.len()
-                )));
-            }
-            let vector = format!(
-                "[{}]",
-                numbers
-                    .iter()
-                    .map(|value| value.to_string())
-                    .collect::<Vec<_>>()
-                    .join(",")
-            );
-            sqlx::query(
-                r#"insert into public.embeddings
-                       (chunk_id, document_id, workspace_id, provider_code, model_key,
-                        dimensions, embedding)
-                   values ($1, $2, $3, $4, $5, $6, ($7::text)::extensions.vector)
-                   on conflict (chunk_id, provider_code, model_key) do nothing"#,
-            )
-            .bind(chunk_id)
-            .bind(document_id)
-            .bind(workspace_id)
-            .bind(provider.clone())
-            .bind(model.clone())
-            .bind(dimensions as i32)
-            .bind(vector)
-            .execute(&state.pool)
-            .await?;
-        }
-        sqlx::query(
-            "update public.embedding_jobs set status = 'succeeded' where id = $1 and workspace_id = $2",
-        )
-        .bind(job_id)
-        .bind(workspace_id)
-        .execute(&state.pool)
-        .await?;
-        documents += 1;
-    }
-    Ok(json!({"documents_embedded": documents, "source": "embedding_jobs"}))
+pub(crate) async fn generate_embeddings(state: &AppState, _workspace_id: Uuid) -> ApiResult<Value> {
+    // The PDF/RAG worker owns the embedding_jobs queue and claims rows with
+    // FOR UPDATE SKIP LOCKED. Delegate to it so two workers never embed the
+    // same chunk concurrently.
+    let processed = crate::jobs::rag::process_pdf_embeddings(state).await?;
+    Ok(json!({"processed": processed}))
 }
 
 fn sign_webhook(secret: &str, body: &[u8]) -> Option<String> {

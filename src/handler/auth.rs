@@ -257,12 +257,14 @@ pub async fn register(
     .bind(format!("org-{slug}"))
     .fetch_one(&mut *tx)
     .await?;
-    sqlx::query("insert into public.workspaces (organization_id, name, slug) values ($1, $2, $3)")
-        .bind(org_id)
-        .bind("My Workspace")
-        .bind(slug)
-        .execute(&mut *tx)
-        .await?;
+    let workspace_id: Uuid = sqlx::query_scalar(
+        "insert into public.workspaces (organization_id, name, slug) values ($1, $2, $3) returning id",
+    )
+    .bind(org_id)
+    .bind("My Workspace")
+    .bind(slug)
+    .fetch_one(&mut *tx)
+    .await?;
     tx.commit().await?;
 
     let token = random_token();
@@ -292,6 +294,26 @@ pub async fn register(
         format!("verify-{user_id}"),
     )?;
     state.email.send(message).await?;
+
+    // Onboarding profile creation is scheduled, not inline: Zernio limits
+    // profile creation and the durable job provides retries/idempotency.
+    let idempotency_key = format!("provision-profile:{workspace_id}");
+    if let Err(error) = crate::jobs::enqueue(
+        &state.pool,
+        workspace_id,
+        "provision_brand_profile",
+        &idempotency_key,
+        serde_json::json!({
+            "workspace_id": workspace_id,
+            "user_id": user_id,
+            "brand_name": "Default",
+        }),
+    )
+    .await
+    {
+        tracing::warn!(?error, "could not schedule brand profile provisioning");
+    }
+
     let response = issue_session(&state, user_id, &payload.email, None, None).await?;
     Ok(Json(response))
 }

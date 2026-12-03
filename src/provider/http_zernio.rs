@@ -4,6 +4,7 @@ use super::*;
 use async_trait::async_trait;
 use hmac::{Hmac, Mac};
 use reqwest::StatusCode;
+use serde_json::json;
 use sha2::Sha256;
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
@@ -476,6 +477,42 @@ impl SocialProvider for ZernioProvider {
             "inbox message",
         )
         .await
+    }
+
+    async fn create_profile(
+        &self,
+        ctx: &ProviderContext,
+        name: &str,
+        external_id: &str,
+        idempotency_key: &str,
+    ) -> ApiResult<Value> {
+        let response = self
+            .http
+            .post(format!("{}/profiles", self.base_url()))
+            .bearer_auth(self.token(ctx).unwrap_or_default())
+            .header("Idempotency-Key", idempotency_key)
+            .json(&json!({"name": name, "externalId": external_id}))
+            .send()
+            .await
+            .map_err(|error| {
+                ApiError::unavailable(format!("Zernio profile create failed: {error}"))
+            })?;
+        if response.status() == StatusCode::TOO_MANY_REQUESTS {
+            return Err(ApiError::rate_limited(
+                "Zernio rate limited profile creation",
+            ));
+        }
+        if !response.status().is_success() {
+            return Err(ApiError::new(
+                StatusCode::BAD_GATEWAY,
+                "provider_error",
+                format!("Zernio profile create returned {}", response.status()),
+            ));
+        }
+        response
+            .json()
+            .await
+            .map_err(|e| ApiError::internal(e.to_string()))
     }
 
     async fn verify_webhook(

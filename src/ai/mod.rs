@@ -47,11 +47,11 @@ impl EmbeddingService {
             .as_ref()
             .ok_or_else(|| ApiError::unavailable("Embedding API key is not configured"))?;
 
-        // Google's OpenAI-compatible endpoint does not accept `dimensions`.
-        let mut body = serde_json::json!({"model": self.model, "input": texts});
-        if self.provider != "google" {
-            body["dimensions"] = serde_json::json!(self.dimensions);
-        }
+        let body = serde_json::json!({
+            "model": self.model,
+            "input": texts,
+            "dimensions": self.dimensions,
+        });
         let response = self
             .http
             .post(format!("{}/embeddings", self.endpoint))

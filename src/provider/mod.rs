@@ -137,6 +137,17 @@ pub trait SocialProvider: Send + Sync {
     async fn get_analytics(&self, ctx: &ProviderContext, query: &Value) -> ApiResult<Value>;
 
     /// Send a private reply to an individual comment (comment-to-DM).
+    /// Create a provider-side profile for a brand. Onboarding schedules this
+    /// as a durable job so provider limits never block signup.
+    #[allow(dead_code)]
+    async fn create_profile(
+        &self,
+        ctx: &ProviderContext,
+        name: &str,
+        external_id: &str,
+        idempotency_key: &str,
+    ) -> ApiResult<Value>;
+
     #[allow(dead_code)]
     async fn send_private_reply(
         &self,

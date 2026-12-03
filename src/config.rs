@@ -80,7 +80,7 @@ impl Config {
         let (embedding_model_default, embedding_dimensions_default, embedding_base_default) =
             match embedding_provider.as_str() {
                 "google" => (
-                    "text-embedding-004",
+                    "gemini-embedding-001",
                     768,
                     "https://generativelanguage.googleapis.com/v1beta/openai",
                 ),
@@ -91,7 +91,7 @@ impl Config {
             .unwrap_or_else(|_| embedding_provider.clone());
         let (chat_model_default, chat_base_default) = match chat_provider.as_str() {
             "google" => (
-                "gemini-2.0-flash",
+                "gemini-3.8-flash",
                 "https://generativelanguage.googleapis.com/v1beta/openai",
             ),
             _ => ("gpt-4o-mini", "https://api.openai.com/v1"),

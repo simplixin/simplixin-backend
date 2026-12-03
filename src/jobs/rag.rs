@@ -65,6 +65,16 @@ pub(crate) async fn process_pdf_embeddings(state: &AppState) -> ApiResult<u64> {
                 .bind(workspace_id)
                 .execute(&state.pool)
                 .await?;
+                // The search RPC only returns indexed documents.
+                sqlx::query(
+                    "update public.knowledge_documents
+                        set status = 'indexed', updated_at = now()
+                      where id = $1 and workspace_id = $2",
+                )
+                .bind(document_id)
+                .bind(workspace_id)
+                .execute(&state.pool)
+                .await?;
                 processed += 1;
             }
             Err(err) => {

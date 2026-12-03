@@ -54,11 +54,11 @@ pub async fn record(
 /// client text, so no user input is ever interpolated into SQL.
 fn group_expression(group_by: &str) -> ApiResult<&'static str> {
     match group_by {
-        "user" => Ok("coalesce(e.user_id::text, 'unattributed')"),
-        "brand" => Ok("coalesce(e.brand_id::text, 'unattributed')"),
-        "provider" => Ok("e.provider"),
-        "kind" => Ok("e.kind"),
-        "day" => Ok("to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD')"),
+        "user" => Ok("coalesce(e2.user_id::text, 'unattributed')"),
+        "brand" => Ok("coalesce(e2.brand_id::text, 'unattributed')"),
+        "provider" => Ok("e2.provider"),
+        "kind" => Ok("e2.kind"),
+        "day" => Ok("to_char(e2.occurred_at at time zone 'UTC', 'YYYY-MM-DD')"),
         _ => Err(ApiError::validation(
             "group_by must be one of user, brand, provider, kind, day",
         )),

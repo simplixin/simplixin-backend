@@ -87,7 +87,7 @@ pub async fn create(
     let row: Value = sqlx::query_scalar::<_, Value>(
         r#"insert into public.workflows (workspace_id, name, nodes, edges, enabled, created_by)
            values ($1, $2, $3, $4, coalesce($5, false), $6)
-           returning to_jsonb(public.workflows)"#,
+           returning to_jsonb(workflows)"#,
     )
     .bind(workspace)
     .bind(name)
@@ -164,7 +164,7 @@ pub async fn update(
         return Err(ApiError::bad_request("No fields to update"));
     }
     let sql = format!(
-        "update public.workflows set {}, updated_at = now() where id = ${} and workspace_id = ${} returning to_jsonb(public.workflows)",
+        "update public.workflows set {}, updated_at = now() where id = ${} and workspace_id = ${} returning to_jsonb(workflows)",
         sets.join(", "),
         binds.len() + 1,
         binds.len() + 2

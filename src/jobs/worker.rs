@@ -6,7 +6,10 @@ use super::handlers::{
     poll_repurposing, publish_social_post, sync_provider_status,
 };
 use super::*;
-use super::{automation::process_automation_event, workflow::run_workflow};
+use super::{
+    automation::process_automation_event, provision::provision_brand_profile,
+    workflow::run_workflow,
+};
 use crate::state::AppState;
 use sqlx::PgPool;
 
@@ -254,6 +257,7 @@ async fn execute(state: &AppState, job: &ClaimedJob) -> ApiResult<Value> {
         "cleanup_media" => cleanup_media(state).await,
         "process_automation_event" => process_automation_event(state, &job.payload).await,
         "run_workflow" => run_workflow(state, &job.payload).await,
+        "provision_brand_profile" => provision_brand_profile(state, &job.payload).await,
         other => Err(ApiError::internal(format!(
             "Unknown job definition '{other}'"
         ))),

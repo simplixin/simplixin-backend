@@ -10,6 +10,7 @@
 mod automation;
 mod fallback;
 mod handlers;
+mod provision;
 mod rag;
 mod worker;
 mod workflow;
@@ -51,6 +52,7 @@ pub(crate) const DEFINITIONS: &[&str] = &[
     "cleanup_media",
     "process_automation_event",
     "run_workflow",
+    "provision_brand_profile",
 ];
 
 /// One statement: insert-or-reuse. The `union all` branch returns the existing

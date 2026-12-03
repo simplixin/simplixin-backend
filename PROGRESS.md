@@ -67,4 +67,10 @@
 - Dropped 26 unused legacy tables and their CRUD routes; removed stale `/create/feeds` and `/repurposes` aliases; MCP pruned to 74 AI-first tools.
 - Verification: `cargo check`, 22 tests, `cargo clippy -- -D warnings`, `cargo fmt --check` all clean.
 
-Remaining: apply the new migrations to the Neon dev branch, live end-to-end tests with real provider credentials, frontend wiring to `/v1/*`, set real `cost_rates`, and add SDK parity for the new provider messaging methods.
+## 2026-12-03 — Google-backed end-to-end test and profile onboarding
+
+- Ran the full server-side feature suite against local Postgres and Google AI Studio (OpenAI-compatible endpoints): 48 requests, 48 PASS, 0 FAIL. Verified grounded RAG answer ("Our tone of voice is calm, capable and human."), agent execution, workflow run success, automation log, cost event, indexed document and embeddings.
+- Fixed test-discovered issues: current Google models (`gemini-embedding-001`, `gemini-flash-lite-latest`), `dimensions` support, document status `indexed`, dimension-agnostic `search_knowledge` RPC, cost report aliases, workflow/job definitions, and job-definition seeding.
+- Implemented profile onboarding: registration now enqueues `provision_brand_profile`, a durable idempotent job that creates the workspace's Zernio profile and default brand. Each brand maps to one provider profile; invited members get no profile and only workspace-scoped access.
+
+Remaining: rebuild/restart with the provisioning change and verify a fresh signup creates a brand, apply migrations to the Neon branch, frontend wiring, real `cost_rates`, and SDK parity for provider messaging.

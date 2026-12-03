@@ -8,12 +8,12 @@ OpenAI-compatible REST endpoints. The provider is configuration, not code.
 | Variable | Purpose | Default |
 | --- | --- | --- |
 | `EMBEDDING_PROVIDER` | `openai` or `google` | `openai` |
-| `EMBEDDING_MODEL` | Embedding model | `text-embedding-3-small` / `text-embedding-004` |
+| `EMBEDDING_MODEL` | Embedding model | `text-embedding-3-small` / `gemini-embedding-001` |
 | `EMBEDDING_DIMENSIONS` | Expected vector size | `1536` / `768` |
 | `EMBEDDING_BASE_URL` | Embeddings endpoint base | provider default |
 | `EMBEDDING_API_KEY` | Embedding key | falls back to `AI_API_KEY`, then provider key |
 | `CHAT_PROVIDER` | `openai` or `google` | embedding provider |
-| `CHAT_MODEL` | Chat model | `gpt-4o-mini` / `gemini-2.0-flash` |
+| `CHAT_MODEL` | Chat model | `gpt-4o-mini` / `gemini-3.8-flash` |
 | `CHAT_BASE_URL` | Chat endpoint base | provider default |
 | `CHAT_API_KEY` | Chat key | `AI_API_KEY` → provider key → embedding key |
 | `AI_API_KEY` | Shared key for both providers | unset |

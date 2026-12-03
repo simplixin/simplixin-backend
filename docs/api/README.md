@@ -40,6 +40,8 @@ Whitelisted workspace-scoped tables expose GET/POST at the collection and GET/PA
 
 A user owns exactly one workspace; workspace creation and invitation acceptance for a second workspace return 409. `POST /v1/subscriptions/manual` with `{"plan_code":"agency"}` activates a plan without a payment provider and grants its entitlements.
 
+**Profile onboarding:** each brand maps 1:1 to a Zernio profile. Registration schedules a durable `provision_brand_profile` job that creates the workspace's default profile/brand with the workspace id as Zernio `externalId`; retries and idempotency absorb provider limits. Invited members receive no personal workspace and no Zernio profile — they only access their workspace's brands through membership.
+
 ## Publishing, media, providers
 | Method | Path | Purpose |
 | --- | --- | --- |

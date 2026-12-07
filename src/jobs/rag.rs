@@ -19,7 +19,7 @@ const MAX_CHUNKS_PER_JOB: i64 = 50;
 /// number of jobs completed. Failures are recorded on the job row and then
 /// propagated so the generic worker's retry/backoff logic can decide what to
 /// do next; one bad document never leaves a job stuck in `running`.
-pub(crate) async fn process_pdf_embeddings(state: &AppState) -> ApiResult<u64> {
+pub async fn process_pdf_embeddings(state: &AppState) -> ApiResult<u64> {
     let jobs: Vec<(Uuid, Uuid, Uuid, String, String)> = {
         let mut tx = state.pool.begin().await?;
         let claimed = sqlx::query_as::<_, (Uuid, Uuid, Uuid, String, String)>(
@@ -135,7 +135,15 @@ async fn embed_job(
         )));
     }
 
-    let dimensions = state.config.embedding_dimensions;
+    let expected_dimensions = state.config.embedding_dimensions;
+    if vectors
+        .iter()
+        .any(|vector| vector.len() != expected_dimensions)
+    {
+        return Err(ApiError::unavailable(format!(
+            "Embedding provider returned a vector with unexpected dimensions (expected {expected_dimensions})"
+        )));
+    }
     let provider = if provider_code.trim().is_empty() {
         state.config.embedding_provider.as_str()
     } else {
@@ -151,17 +159,15 @@ async fn embed_job(
         sqlx::query(
             r#"
             insert into public.embeddings
-                (chunk_id, document_id, workspace_id, provider_code, model_key, dimensions, embedding)
-            values ($1, $2, $3, $4, $5, $6, ($7::text)::extensions.vector)
+                (chunk_id, workspace_id, provider_code, model_key, embedding)
+            values ($1, $2, $3, $4, ($5::text)::extensions.vector)
             on conflict (chunk_id, provider_code, model_key) do nothing
             "#,
         )
         .bind(*chunk_id)
-        .bind(document_id)
         .bind(workspace_id)
         .bind(provider)
         .bind(model)
-        .bind(dimensions as i32)
         .bind(crate::ai::to_pg_vector(vector))
         .execute(&state.pool)
         .await?;

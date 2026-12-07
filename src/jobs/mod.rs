@@ -11,12 +11,12 @@ mod automation;
 mod fallback;
 mod handlers;
 mod provision;
-mod rag;
+pub mod rag;
 mod worker;
 mod workflow;
 
 pub use fallback::run_publish_fallbacks;
-pub use worker::{enqueue, run_worker};
+pub use worker::{enqueue, run_worker, run_worker_for};
 
 use crate::{
     error::{ApiError, ApiResult},
@@ -40,7 +40,7 @@ pub(crate) const DEFAULT_FALLBACK_BUCKET: &str = "simplixin-media-private";
 
 /// Definitions this worker knows how to execute. Unknown names are rejected
 /// explicitly instead of being silently marked successful.
-pub(crate) const DEFINITIONS: &[&str] = &[
+pub const DEFINITIONS: &[&str] = &[
     "publish_social_post",
     "sync_provider_status",
     "refresh_social_tokens",

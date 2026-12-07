@@ -42,10 +42,16 @@ pub async fn enqueue(
 
 /// Run the job worker forever. Spawn this with `tokio::spawn` during start-up.
 pub async fn run_worker(state: AppState) {
+    run_worker_for(state, DEFINITIONS).await
+}
+
+/// Run a worker restricted to a specific set of job definitions. Each pilot
+/// service uses this to claim only its own work from the shared queue.
+pub async fn run_worker_for(state: AppState, definitions: &'static [&'static str]) {
     let worker = worker_id();
     tracing::info!(worker = %worker, "job worker started");
     loop {
-        match claim_jobs(&state, &worker).await {
+        match claim_jobs(&state, &worker, definitions).await {
             Ok(jobs) if jobs.is_empty() => {
                 tokio::time::sleep(POLL_INTERVAL).await;
             }
@@ -66,7 +72,11 @@ pub async fn run_worker(state: AppState) {
 /// Atomically claim a bounded batch of due jobs. The CTE does the same thing as
 /// `select ... for update skip locked` followed by an `update`, but in one
 /// statement so two workers can never claim the same run.
-async fn claim_jobs(state: &AppState, worker: &str) -> ApiResult<Vec<ClaimedJob>> {
+async fn claim_jobs(
+    state: &AppState,
+    worker: &str,
+    definitions: &[&str],
+) -> ApiResult<Vec<ClaimedJob>> {
     let mut tx = state.pool.begin().await?;
     let jobs = sqlx::query_as::<_, ClaimedJob>(
         r#"
@@ -75,6 +85,7 @@ async fn claim_jobs(state: &AppState, worker: &str) -> ApiResult<Vec<ClaimedJob>
               from public.job_runs jr
              where jr.status = 'queued'
                and jr.run_after <= now()
+               and jr.definition_name = any($3)
              order by jr.run_after, jr.created_at
              limit $1
                for update skip locked
@@ -93,6 +104,12 @@ async fn claim_jobs(state: &AppState, worker: &str) -> ApiResult<Vec<ClaimedJob>
     )
     .bind(CLAIM_LIMIT)
     .bind(worker)
+    .bind(
+        definitions
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>(),
+    )
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;

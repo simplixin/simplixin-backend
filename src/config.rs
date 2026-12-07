@@ -36,6 +36,10 @@ pub struct Config {
     pub chat_provider: String,
     pub chat_base_url: String,
     pub chat_api_key: Option<String>,
+    /// Internal RAG service endpoint and shared secret for service-to-service calls.
+    pub rag_service_url: String,
+    pub rag_service_port: u16,
+    pub internal_service_token: Option<String>,
     pub google_client_id: Option<String>,
     #[allow(dead_code)]
     pub google_client_secret: Option<String>,
@@ -150,6 +154,9 @@ impl Config {
             chat_provider,
             chat_base_url: env_or("CHAT_BASE_URL", chat_base_default),
             chat_api_key,
+            rag_service_url: env_or("RAG_SERVICE_URL", "http://127.0.0.1:8001"),
+            rag_service_port: env_or("RAG_SERVICE_PORT", "8001").parse().unwrap_or(8001),
+            internal_service_token: env_opt("INTERNAL_SERVICE_TOKEN"),
             google_client_id: env_opt("GOOGLE_CLIENT_ID"),
             google_client_secret: env_opt("GOOGLE_CLIENT_SECRET"),
             github_client_id: env_opt("GITHUB_CLIENT_ID"),

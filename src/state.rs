@@ -20,6 +20,7 @@ impl AppState {
     pub fn new(pool: PgPool, config: Config) -> Self {
         let keys = Arc::new(JwtKeys::new(&config.jwt_secret, config.jwt_ttl_seconds));
         let http = reqwest::Client::builder()
+            .no_proxy()
             .timeout(std::time::Duration::from_secs(30))
             .build()
             .expect("failed to build HTTP client");

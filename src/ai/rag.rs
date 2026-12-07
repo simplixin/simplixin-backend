@@ -12,6 +12,7 @@ use crate::{
 use serde_json::{Value, json};
 
 /// Extract plain text from an in-memory PDF.
+#[allow(dead_code)]
 pub fn extract_pdf_text(bytes: &[u8]) -> ApiResult<String> {
     let text = pdf_extract::extract_text_from_mem(bytes).map_err(|err| {
         tracing::error!(error = %err, "PDF text extraction failed");
@@ -26,6 +27,7 @@ pub fn extract_pdf_text(bytes: &[u8]) -> ApiResult<String> {
 /// boundaries never split a UTF-8 code point. Whitespace-only chunks are
 /// dropped, so an empty or blank input yields an empty vector rather than
 /// fabricated chunks.
+#[allow(dead_code)]
 pub fn chunk_text(text: &str, max_chars: usize, overlap: usize) -> Vec<String> {
     if max_chars == 0 {
         return Vec::new();
@@ -138,6 +140,7 @@ pub async fn chat_completion(
 }
 
 /// Answer a question strictly from the supplied context excerpts.
+#[allow(dead_code)]
 pub async fn chat_answer(
     state: &AppState,
     question: &str,

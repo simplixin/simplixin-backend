@@ -1,20 +1,5 @@
-mod ai;
-mod auth;
-mod config;
-mod email;
-mod error;
-mod handler;
-mod jobs;
-mod mcp;
-mod openapi;
-mod provider;
-mod routes;
-mod service;
-mod state;
-mod storage;
-
-use config::Config;
-use state::AppState;
+//! Main API / gateway server.
+use simplixin::{config::Config, jobs, routes, state::AppState};
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
@@ -29,8 +14,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let config = Config::from_env()?;
 
-    // Neon migrations must use the DIRECT endpoint: PgBouncer transaction mode
-    // does not support session-level SET or the advisory lock sqlx uses here.
+    // Migrations use the direct endpoint (session advisory lock); traffic uses
+    // the pooled endpoint. The RAG service runs against the same database.
     let migration_pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(1)
         .acquire_timeout(std::time::Duration::from_secs(30))
@@ -39,7 +24,6 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     sqlx::migrate!("./migrations").run(&migration_pool).await?;
     migration_pool.close().await;
 
-    // Normal traffic uses the pooled endpoint where available.
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(20)
         .min_connections(0)
@@ -49,13 +33,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&config.database_url_pooled)
         .await?;
 
-    // APP_BASE_URL is for links/redirects, not for binding the socket.
     let address = format!("0.0.0.0:{}", config.port);
     let listener = TcpListener::bind(&address).await?;
     let state = AppState::new(pool, config);
     tokio::spawn(jobs::run_worker(state.clone()));
     tokio::spawn(jobs::run_publish_fallbacks(state.clone()));
-    tracing::info!(%address, "server listening");
+    tracing::info!(%address, "api server listening");
     axum::serve(listener, routes::router(state)).await?;
     Ok(())
 }

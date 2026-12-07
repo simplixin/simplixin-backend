@@ -4,7 +4,7 @@
 //! endpoints (document chunks, search queries). Request handlers never await
 //! this client directly: long-running work must be queued via `crate::jobs`.
 
-pub(crate) mod rag;
+pub mod rag;
 
 use crate::{
     config::Config,

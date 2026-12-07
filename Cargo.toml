@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/common", "crates/db", "crates/queue"]
+resolver = "2"
+
 [package]
 name = "simplixin"
 version = "0.1.0"

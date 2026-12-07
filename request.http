@@ -8,7 +8,7 @@
 @email = mohaazizz01@gmail.com
 @password = password
 @displayName = Mohammed Abdalaziz
-@token = eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyNmUzNGEwMy0yNDM2LTRmMWItODBhNC01NTBjMWEwMTI4MTUiLCJlbWFpbCI6Im1vaGFheml6ejAxQGdtYWlsLmNvbSIsImlhdCI6MTc5NjE3ODI0NCwiZXhwIjoxNzk2MTgxODQ0LCJ0eXAiOiJhY2Nlc3MifQ.bq_1Vd5FVoajAzhpZQ8wr1MI6FvwnYpaMEtGy2NETTw
+@token = eyJ0eXAiOiJKV1QiLCJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIyNmUzNGEwMy0yNDM2LTRmMWItODBhNC01NTBjMWEwMTI4MTUiLCJlbWFpbCI6Im1vaGFheml6ejAxQGdtYWlsLmNvbSIsImlhdCI6MTc5NjMwNjAzNCwiZXhwIjoxNzk2MzA5NjM0LCJ0eXAiOiJhY2Nlc3MifQ.Y2Htd6Pvk8tauHjwd9BSGcw-S6D6bEvLxSpdmW51W0I
 @workspaceId = dc68187c-6ac5-4074-b950-80392b370c8e
 @otherId = 00000000-0000-0000-0000-000000000000
 
@@ -133,6 +133,23 @@ GET {{baseurl}}/v1/auth/oauth/google/callback?code=CODE&state=STATE
 ### 12. Get profile
 GET {{baseurl}}/v1/profile
 Authorization: Bearer {{token}}
+
+### testing internal
+
+POST http://localhost:8001/internal/knowledge/ingest
+Authorization: Bearer {{token}}
+x-internal-token: W87CiEef51Js-Pw1gFYhXw22nJDu86VKYIGEie-YrC7A77x_974EShRuMdQTHgVG
+Content-Type: application/json
+
+{
+  "workspace_id": "dc68187c-6ac5-4074-b950-80392b370c8e",
+  "user_id": "26e34a03-2436-4f1b-80a4-550c1a012815",
+  # "payload": {
+    "source_name": "testing_pdf",
+    "mime_type": "text/pdf",
+    "content_base64": "JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9LaWRzIFszIDAgUl0gL0NvdW50IDEgPj4KZW5kb2JqCjMgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvTWVkaWFCb3ggWzAgMCA2MTIgNzkyXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA0IDAgUiA+PiA+PiAvQ29udGVudHMgNSAwIFIgPj4KZW5kb2JqCjQgMCBvYmoKPDwgL1R5cGUgL0ZvbnQgL1N1YnR5cGUgL1R5cGUxIC9CYXNlRm9udCAvSGVsdmV0aWNhID4+CmVuZG9iago1IDAgb2JqCjw8IC9MZW5ndGggMjc0ID4+CnN0cmVhbQpCVCAvRjEgMTIgVGYgNzIgNzIwIFRkIChTaW1wbGl4aW4gQnJhbmQgS25vd2xlZGdlKSBUaiAwIC0yMiBUZCAoT3VyIHRvbmUgb2Ygdm9pY2UgaXMgY2FsbSwgY2FwYWJsZSBhbmQgaHVtYW4uKSBUaiAwIC0yMiBUZCAoV2UgbmV2ZXIgdXNlIGVuZ2FnZW1lbnQgc3BhbSwgZGVjZXB0aW9uIG9yIHBsYXRmb3JtIGV2YXNpb24uKSBUaiAwIC0yMiBUZCAoSHVtYW4gYXBwcm92YWwgaXMgcmVxdWlyZWQgYmVmb3JlIGFueSBjb250ZW50IGlzIHB1Ymxpc2hlZC4pIFRqIDAgLTIyIFRkIEVUCmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDYKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExNSAwMDAwMCBuIAowMDAwMDAwMjQxIDAwMDAwIG4gCjAwMDAwMDAzMTEgMDAwMDAgbiAKdHJhaWxlcgo8PCAvU2l6ZSA2IC9Sb290IDEgMCBSID4+CnN0YXJ0eHJlZgo2MzYKJSVFT0YK"
+  # }
+}
 
 ### 13. Patch profile
 PATCH {{baseurl}}/v1/profile

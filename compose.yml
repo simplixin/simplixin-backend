@@ -1,11 +1,40 @@
 services:
-  app:
-    container_name: simplixn
+  api:
+    container_name: simplixin-api
     build: .
-    ports:
-      - "8000:8000"
-    # DATABASE_URL (direct/unpooled) is used for migrations;
-    # DATABASE_URL_POOLED is used for normal traffic. Both come from .env.
-    env_file:
-      - .env
+    command: ["/app/api"]
+    ports: ["8000:8000"]
+    env_file: [.env]
+    restart: unless-stopped
+
+  rag:
+    container_name: simplixin-rag
+    build: .
+    command: ["/app/rag"]
+    ports: ["8001:8001"]
+    env_file: [.env]
+    restart: unless-stopped
+
+  worker-dm:
+    container_name: simplixin-worker-dm
+    build: .
+    command: ["/app/worker-dm"]
+    ports: ["8010:8010"]
+    env_file: [.env]
+    restart: unless-stopped
+
+  worker-post:
+    container_name: simplixin-worker-post
+    build: .
+    command: ["/app/worker-post"]
+    ports: ["8011:8011"]
+    env_file: [.env]
+    restart: unless-stopped
+
+  gateway:
+    container_name: simplixin-gateway
+    build: .
+    command: ["/app/gateway"]
+    ports: ["8012:8012"]
+    env_file: [.env]
     restart: unless-stopped

@@ -45,6 +45,16 @@ Most of roadmap §5 is implemented. Deliberately explicit gaps (no fabricated da
 
 Verification: `cargo check`, `cargo test` (22 tests), `cargo clippy -- -D warnings`, `cargo fmt --check` all clean.
 
+## Service split (Dec 2026)
+
+The crate is now a shared library with two binaries: `simplixin` (public API) and
+`rag` (knowledge/RAG service on port 8001). The API proxies `/v1/knowledge/pdf`
+and `/v1/knowledge/ask` to the RAG service using `INTERNAL_SERVICE_TOKEN`. The
+RAG service owns PDF extraction, chunking, embeddings and its own embedding
+worker. Embedding storage was compacted: no duplicate full document text in
+Postgres, no duplicate `document_id`/`dimensions` on vectors. See
+`docs/microservices.md`.
+
 ## Known gaps
 
 - Frontend still uses the Supabase JS client; switching it to the Rust base URL requires introducing an API-base env var in the frontend repo (there is none today).

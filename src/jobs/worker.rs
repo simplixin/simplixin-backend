@@ -10,7 +10,9 @@ use super::{
     automation::process_automation_event, provision::provision_brand_profile,
     workflow::run_workflow,
 };
+use crate::service::dispatch::stream_name;
 use crate::state::AppState;
+use simplixin_queue::{ClaimedMessage, Queue};
 use sqlx::PgPool;
 
 /// Idempotently enqueue a job. Reusing an idempotency key returns the original
@@ -86,6 +88,10 @@ async fn claim_jobs(
              where jr.status = 'queued'
                and jr.run_after <= now()
                and jr.definition_name = any($3)
+               -- Redis-dispatched runs are consumed by the worker services.
+               -- A stale dispatch marker falls back to this poller.
+               and (jr.dispatched_at is null
+                    or jr.dispatched_at < now() - ($4::double precision * interval '1 second'))
              order by jr.run_after, jr.created_at
              limit $1
                for update skip locked
@@ -110,6 +116,7 @@ async fn claim_jobs(
             .map(|name| name.to_string())
             .collect::<Vec<_>>(),
     )
+    .bind(DISPATCH_STALE_SECONDS)
     .fetch_all(&mut *tx)
     .await?;
     tx.commit().await?;
@@ -234,6 +241,7 @@ async fn fail_job(
                       finished_at = null,
                       locked_at = null,
                       locked_by = null,
+                      dispatched_at = null,
                       run_after = now() + ($2 || ' seconds')::interval
                 where id = $1"#,
         )
@@ -279,4 +287,192 @@ async fn execute(state: &AppState, job: &ClaimedJob) -> ApiResult<Value> {
             "Unknown job definition '{other}'"
         ))),
     }
+}
+
+/// Atomically claim a specific job by id for Redis delivery. Only jobs that
+/// were marked dispatched are eligible, so the Postgres poller and the Redis
+/// worker cannot both run the same attempt.
+pub async fn claim_job_by_id(
+    state: &AppState,
+    id: Uuid,
+    worker: &str,
+    definitions: &[&str],
+) -> ApiResult<Option<ClaimedJob>> {
+    let mut tx = state.pool.begin().await?;
+    let jobs = sqlx::query_as::<_, ClaimedJob>(
+        r#"
+        update public.job_runs jr
+           set status = 'running',
+               attempts = jr.attempts + 1,
+               started_at = coalesce(jr.started_at, now()),
+               locked_at = now(),
+               locked_by = $3
+         where jr.id = $1
+           and jr.status = 'queued'
+           and jr.dispatched_at is not null
+           and jr.definition_name = any($2)
+         returning jr.id, jr.workspace_id, jr.definition_name,
+                   jr.idempotency_key, jr.payload, jr.attempts
+        "#,
+    )
+    .bind(id)
+    .bind(
+        definitions
+            .iter()
+            .map(|name| name.to_string())
+            .collect::<Vec<_>>(),
+    )
+    .bind(worker)
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(jobs.into_iter().next())
+}
+
+/// Load, claim, and execute one job by id. Used by the Redis worker. Returns
+/// true when a queued job was found (regardless of outcome); false when the job
+/// was already claimed or finished elsewhere.
+pub async fn process_job_by_id(
+    state: &AppState,
+    id: Uuid,
+    worker: &str,
+    definitions: &[&str],
+) -> ApiResult<bool> {
+    let limits = load_limits(&state.pool).await.unwrap_or_default();
+    match claim_job_by_id(state, id, worker, definitions).await? {
+        Some(job) => {
+            process_job(state, job, &limits).await;
+            Ok(true)
+        }
+        None => Ok(false),
+    }
+}
+
+async fn handle_redis_message(
+    state: &AppState,
+    queue: &Queue,
+    stream: &str,
+    group: &str,
+    worker: &str,
+    definitions: &[&str],
+    message: ClaimedMessage,
+) {
+    match process_job_by_id(state, message.job_id, worker, definitions).await {
+        Ok(_) => {
+            // Postgres owns retries and dead letters. Once the attempt is
+            // recorded, ack the stream entry so it is not reclaimed.
+            if let Err(err) = queue.ack(stream, group, &message.stream_id).await {
+                tracing::error!(job_id = %message.job_id, error = %err, "redis ack failed");
+            }
+        }
+        Err(err) => {
+            tracing::error!(
+                job_id = %message.job_id,
+                error = %err.body.error,
+                "redis job processing failed; leaving entry pending"
+            );
+        }
+    }
+}
+
+/// Run a worker that consumes job ids from a Redis Stream, loads the full job
+/// from Postgres, processes it with the normal executor, and acks the entry.
+/// Stale pending entries (e.g. after a worker crash) are reclaimed.
+pub async fn run_worker_for_redis(
+    state: AppState,
+    service: &'static str,
+    definitions: &'static [&'static str],
+    queue: Queue,
+) {
+    let stream = stream_name(&state.config.job_stream_prefix, service);
+    let group = state.config.job_consumer_group.clone();
+    if let Err(err) = queue.ensure_group(&stream, &group).await {
+        tracing::error!(%stream, error = %err, "failed to ensure redis consumer group");
+        return;
+    }
+    let consumer = worker_id();
+    let reclaim_idle_ms = state.config.job_reclaim_idle_ms;
+    tracing::info!(worker = %consumer, %stream, %group, "redis job worker started");
+
+    loop {
+        // Recover entries left pending by crashed consumers.
+        match queue
+            .reclaim_stale(
+                &stream,
+                &group,
+                &consumer,
+                reclaim_idle_ms,
+                CLAIM_LIMIT as usize,
+            )
+            .await
+        {
+            Ok(messages) => {
+                for message in messages {
+                    handle_redis_message(
+                        &state,
+                        &queue,
+                        &stream,
+                        &group,
+                        &consumer,
+                        definitions,
+                        message,
+                    )
+                    .await;
+                }
+            }
+            Err(err) => tracing::error!(error = %err, "redis reclaim failed"),
+        }
+
+        // Block briefly for newly published entries.
+        match queue
+            .claim(
+                &stream,
+                &group,
+                &consumer,
+                CLAIM_LIMIT as usize,
+                POLL_INTERVAL.as_millis() as usize,
+            )
+            .await
+        {
+            Ok(messages) => {
+                for message in messages {
+                    handle_redis_message(
+                        &state,
+                        &queue,
+                        &stream,
+                        &group,
+                        &consumer,
+                        definitions,
+                        message,
+                    )
+                    .await;
+                }
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "redis claim failed");
+                tokio::time::sleep(POLL_INTERVAL).await;
+            }
+        }
+    }
+}
+
+/// Start the transport-appropriate worker: Redis Streams when a URL is
+/// configured, otherwise the Postgres poller.
+pub async fn spawn_worker_for(
+    state: AppState,
+    service: &'static str,
+    definitions: &'static [&'static str],
+) {
+    if let Some(url) = state.config.redis_url.clone() {
+        match Queue::connect(&url).await {
+            Ok(queue) => {
+                tokio::spawn(run_worker_for_redis(state, service, definitions, queue));
+                return;
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "failed to connect to redis; falling back to Postgres");
+            }
+        }
+    }
+    tokio::spawn(run_worker_for(state, definitions));
 }

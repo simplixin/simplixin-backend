@@ -13,3 +13,10 @@ pub mod routes;
 pub mod service;
 pub mod state;
 pub mod storage;
+
+/// Pin rustls's process-wide crypto provider. Several dependencies pull in
+/// both `ring` and `aws-lc-rs`, so rustls cannot auto-select one and panics on
+/// the first TLS connection. Idempotent: later calls are harmless.
+pub fn init_crypto_provider() {
+    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+}

@@ -16,7 +16,7 @@ mod worker;
 mod workflow;
 
 pub use fallback::run_publish_fallbacks;
-pub use worker::{enqueue, run_worker, run_worker_for};
+pub use worker::{enqueue, run_worker, run_worker_for, run_worker_for_redis, spawn_worker_for};
 
 use crate::{
     error::{ApiError, ApiResult},
@@ -28,6 +28,9 @@ use uuid::Uuid;
 
 pub(crate) const POLL_INTERVAL: Duration = Duration::from_secs(2);
 pub(crate) const CLAIM_LIMIT: i64 = 20;
+/// A Redis dispatch marker older than this is considered lost and may be
+/// reclaimed by the Postgres poller or re-published by the relay.
+pub(crate) const DISPATCH_STALE_SECONDS: i64 = 600;
 
 pub(crate) const DEFAULT_MAX_ATTEMPTS: i32 = 5;
 pub(crate) const DEFAULT_BACKOFF_SECONDS: i64 = 60;

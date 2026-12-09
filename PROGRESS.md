@@ -74,3 +74,13 @@
 - Implemented profile onboarding: registration now enqueues `provision_brand_profile`, a durable idempotent job that creates the workspace's Zernio profile and default brand. Each brand maps to one provider profile; invited members get no profile and only workspace-scoped access.
 
 Remaining: rebuild/restart with the provisioning change and verify a fresh signup creates a brand, apply migrations to the Neon branch, frontend wiring, real `cost_rates`, and SDK parity for provider messaging.
+
+## 2026-12-09 — Hybrid Postgres + Redis job queue
+
+- Converted the project to a Cargo workspace with five binaries in one image: `api`, `rag`, `worker-dm`, `worker-post`, `gateway`; k3s selects the process via `command:`.
+- Upgraded `crates/queue` from `LPUSH`/`BRPOP` to Redis Streams with consumer groups, `XACK`, and `XAUTOCLAIM` stale recovery. Postgres `job_runs` remains the source of truth (idempotency, retries, dead letters, tenancy).
+- Added `job_runs.dispatched_at` (migration `20261208000001`). `service::dispatch::run_dispatcher` relays due jobs with a dedicated worker to per-service streams (`worker-dm`, `worker-post`); the API's Postgres poller skips dispatched runs, so no job is processed twice. Failed retries clear `dispatched_at` so the relay republishes after backoff. Absent Redis URL keeps the original Postgres-only path.
+- Workers now select their transport via `jobs::spawn_worker_for`: Redis Streams when `REDIS_URL`/`UPSTASH_REDIS_URL` is set, Postgres polling otherwise.
+- Pinned rustls to the `aws_lc_rs` crypto provider at startup (both `ring` and `aws-lc-rs` were pulled in, causing a runtime panic on first TLS use).
+- Verified the Streams transport against a local Redis (`publish`/`claim`/`ack`/`reclaim` smoke test passes). The Upstash token in `.env` is currently invalid — Upstash returns `WRONGPASS` over both REST and the `rediss://` endpoint — so live Upstash verification is pending a corrected token.
+- Design principles recorded in `docs/microservices.md`: k3s + `kubectl`, OpenTelemetry → Jaeger, Prometheus → Grafana. No observability tooling installed.

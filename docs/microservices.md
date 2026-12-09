@@ -14,8 +14,9 @@ Deployment; all pods use the same image and the same env/ConfigMap.
 | `/app/rag` | `["/app/rag"]` | 8001 | PDF ingest, chunking, embeddings, pgvector search, grounded answers |
 | `/app/gateway` | `["/app/gateway"]` | 8012 | Inference prompt builder and chat completion caller |
 
-Each worker runs `jobs::run_worker_for` with its own definition allowlist against
-the shared `job_runs` table (`FOR UPDATE SKIP LOCKED`), so no job is processed twice.
+Each worker runs `jobs::spawn_worker_for` with its own definition allowlist. When
+`REDIS_URL`/`UPSTASH_REDIS_URL` is configured it consumes a per-service Redis
+Stream; otherwise it polls the shared `job_runs` table (`FOR UPDATE SKIP LOCKED`).
 The API service applies migrations on startup; other services only connect.
 
 ## Workspace crates
@@ -23,13 +24,34 @@ The API service applies migrations on startup; other services only connect.
 ```
 crates/common   shared config, auth, errors, provider and state re-exports
 crates/db       shared sqlx pool helper + service re-exports
-crates/queue    Redis (Upstash) job envelopes and Queue client
+crates/queue    Redis Streams transport (consumer groups, ack, stale reclaim)
 ```
 
 `src/lib.rs` is the shared library the binaries link. Domain code is still there;
-it will move into the crates incrementally. `crates/queue` already defines the
-Redis envelope and async client; provide `UPSTASH_REDIS_URL` or `REDIS_URL` in
-the deployment env.
+it will move into the crates incrementally.
+
+## Hybrid job queue
+
+Postgres remains the **source of truth**; Redis is only the **transport**:
+
+- `job_runs` holds idempotency, status, attempts, backoff, results, dead letters
+  and workspace attribution. `job_runs.dispatched_at` marks runs handed to Redis.
+- The API spawns `service::dispatch::run_dispatcher`, which scans due, undispatched
+  rows and publishes only jobs with a dedicated worker:
+  - `worker-dm` ← `process_automation_event`
+  - `worker-post` ← `publish_social_post`, `sync_provider_status`,
+    `collect_analytics`, `dispatch_webhook`
+- All other definitions stay in Postgres and are claimed by the API's local poller.
+- Each service stream is `{JOB_STREAM_PREFIX}:{service}` with consumer group
+  `JOB_CONSUMER_GROUP`. Workers use `XREADGROUP`, `XACK` on success, and
+  `XAUTOCLAIM` to recover entries left pending by a crashed consumer.
+- On failure the existing executor records the retry in Postgres and clears
+  `dispatched_at`, so the relay re-publishes it after backoff. A dispatch marker
+  older than 10 minutes is treated as lost and reclaimed by either side.
+- With no Redis URL configured everything stays Postgres-only; no behavior changes.
+
+Tuning env vars: `JOB_STREAM_PREFIX`, `JOB_CONSUMER_GROUP`,
+`JOB_RECLAIM_IDLE_MS` (default 60000), `DISPATCH_POLL_INTERVAL_MS` (default 2000).
 
 ## Internal APIs
 
@@ -91,5 +113,5 @@ Env vars reserved for the future (not used yet): `OTEL_EXPORTER_OTLP_ENDPOINT`, 
 
 - Move API-specific routes out of `src/handler` into the API binary crate.
 - Move RAG domain code from the root library into `crates/rag` when ready.
-- Switch job enqueue from Postgres `job_runs` to `crates/queue` once Upstash credentials are available.
-- Add NATS/Redis pub-sub for realtime instead of polling `realtime_events`.
+- Add Redis pub/sub for realtime instead of polling `realtime_events`.
+- Move domain code from `src/` into `crates/common` and `crates/db` when ready.

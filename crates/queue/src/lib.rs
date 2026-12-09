@@ -1,10 +1,17 @@
-//! Redis-backed job envelopes shared by the pilot services.
+//! Redis Streams transport for durable jobs.
+//! Postgres remains the source of truth (status, retries, dead letters,
+//! idempotency, tenancy); Redis only carries delivery.
+//!
 //! Upstash credentials are supplied via `REDIS_URL` / `UPSTASH_REDIS_URL`.
 
-use redis::AsyncCommands;
+use redis::streams::{StreamAutoClaimOptions, StreamReadOptions};
+use redis::{AsyncCommands, RedisError, Value as RedisValue};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+pub const DEFAULT_STREAM: &str = "simplixin:jobs:stream";
+pub const DEFAULT_GROUP: &str = "simplixin:workers";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct JobEnvelope {
@@ -40,10 +47,13 @@ impl JobEnvelope {
             created_at: now,
         }
     }
+}
 
-    pub fn key(&self) -> String {
-        format!("simplixin:job:{}", self.id)
-    }
+/// A claimed stream entry. `stream_id` is required for XACK.
+#[derive(Debug, Clone)]
+pub struct ClaimedMessage {
+    pub stream_id: String,
+    pub job_id: Uuid,
 }
 
 #[derive(Clone)]
@@ -52,48 +62,137 @@ pub struct Queue {
 }
 
 impl Queue {
-    pub async fn connect(url: &str) -> Result<Self, redis::RedisError> {
+    pub async fn connect(url: &str) -> Result<Self, RedisError> {
         let client = redis::Client::open(url)?;
         let manager = redis::aio::ConnectionManager::new(client).await?;
         Ok(Self { manager })
     }
 
-    pub async fn push(&self, job: &JobEnvelope) -> Result<(), QueueError> {
+    /// Create the consumer group and stream if needed. BUSYGROUP is harmless.
+    pub async fn ensure_group(&self, stream: &str, group: &str) -> Result<(), QueueError> {
         let mut conn = self.manager.clone();
-        let key = job.key();
-        let encoded = serde_json::to_string(job)?;
-        let _: () = conn.hset("simplixin:jobs", &key, &encoded).await?;
-        let _: () = conn.lpush(&job.queue, &key).await?;
-        Ok(())
+        let result: Result<(), RedisError> = redis::cmd("XGROUP")
+            .arg("CREATE")
+            .arg(stream)
+            .arg(group)
+            .arg("0")
+            .arg("MKSTREAM")
+            .query_async(&mut conn)
+            .await;
+        match result {
+            Ok(()) => Ok(()),
+            Err(error) if error.to_string().contains("BUSYGROUP") => Ok(()),
+            Err(error) => Err(error.into()),
+        }
     }
 
-    /// Blocking pop from a queue; returns the stored job envelope.
-    pub async fn pop(
+    /// Publish only the job id. Postgres holds the full job state.
+    pub async fn publish(
         &self,
-        queue: &str,
-        timeout_seconds: u64,
-    ) -> Result<Option<JobEnvelope>, QueueError> {
+        stream: &str,
+        job_id: Uuid,
+        definition: &str,
+    ) -> Result<String, QueueError> {
         let mut conn = self.manager.clone();
-        let result: Option<(String, String)> = conn.brpop(queue, timeout_seconds as f64).await?;
-        let Some((_, key)) = result else {
-            return Ok(None);
-        };
-        let encoded: Option<String> = conn.hget("simplixin:jobs", key).await?;
-        match encoded {
-            Some(raw) => Ok(Some(serde_json::from_str(&raw)?)),
-            None => Ok(None),
+        let id: Option<String> = conn
+            .xadd(
+                stream,
+                "*",
+                &[
+                    ("job_id", job_id.to_string()),
+                    ("definition", definition.to_string()),
+                ],
+            )
+            .await?;
+        id.ok_or_else(|| QueueError::Message("XADD returned no id".into()))
+    }
+
+    /// Block for new entries assigned to this consumer (never-delivered `>`).
+    pub async fn claim(
+        &self,
+        stream: &str,
+        group: &str,
+        consumer: &str,
+        count: usize,
+        block_ms: usize,
+    ) -> Result<Vec<ClaimedMessage>, QueueError> {
+        let mut conn = self.manager.clone();
+        let options = StreamReadOptions::default()
+            .group(group, consumer)
+            .count(count)
+            .block(block_ms);
+        let reply: Option<redis::streams::StreamReadReply> =
+            conn.xread_options(&[stream], &[">"], &options).await?;
+        Ok(reply
+            .into_iter()
+            .flat_map(|reply| reply.keys)
+            .flat_map(|key| key.ids)
+            .filter_map(|id| {
+                let raw = id.map.get("job_id")?;
+                let job_id = redis_string(raw)?;
+                Uuid::parse_str(&job_id).ok().map(|job_id| ClaimedMessage {
+                    stream_id: id.id,
+                    job_id,
+                })
+            })
+            .collect())
+    }
+
+    /// Recover entries that a crashed consumer left pending.
+    pub async fn reclaim_stale(
+        &self,
+        stream: &str,
+        group: &str,
+        consumer: &str,
+        min_idle_ms: usize,
+        count: usize,
+    ) -> Result<Vec<ClaimedMessage>, QueueError> {
+        let mut conn = self.manager.clone();
+        let options = StreamAutoClaimOptions::default().count(count);
+        let reply: redis::streams::StreamAutoClaimReply = conn
+            .xautoclaim_options(stream, group, consumer, min_idle_ms, "0-0", options)
+            .await?;
+        Ok(reply
+            .claimed
+            .into_iter()
+            .filter_map(|id| {
+                let raw = id.map.get("job_id")?;
+                let job_id = redis_string(raw)?;
+                Uuid::parse_str(&job_id).ok().map(|job_id| ClaimedMessage {
+                    stream_id: id.id,
+                    job_id,
+                })
+            })
+            .collect())
+    }
+
+    pub async fn ack(&self, stream: &str, group: &str, stream_id: &str) -> Result<(), QueueError> {
+        let mut conn = self.manager.clone();
+        let acked: i64 = conn.xack(stream, group, &[stream_id]).await?;
+        if acked == 0 {
+            return Err(QueueError::Message(format!("XACK failed for {stream_id}")));
         }
+        Ok(())
+    }
+}
+
+fn redis_string(value: &RedisValue) -> Option<String> {
+    match value {
+        RedisValue::SimpleString(text) => Some(text.clone()),
+        RedisValue::BulkString(bytes) => String::from_utf8(bytes.clone()).ok(),
+        _ => None,
     }
 }
 
 #[derive(Debug)]
 pub enum QueueError {
-    Redis(redis::RedisError),
+    Redis(RedisError),
     Json(serde_json::Error),
+    Message(String),
 }
 
-impl From<redis::RedisError> for QueueError {
-    fn from(error: redis::RedisError) -> Self {
+impl From<RedisError> for QueueError {
+    fn from(error: RedisError) -> Self {
         Self::Redis(error)
     }
 }
@@ -109,8 +208,29 @@ impl std::fmt::Display for QueueError {
         match self {
             Self::Redis(error) => write!(f, "redis error: {error}"),
             Self::Json(error) => write!(f, "job json error: {error}"),
+            Self::Message(message) => write!(f, "queue error: {message}"),
         }
     }
 }
 
 impl std::error::Error for QueueError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn envelope_roundtrips() {
+        let job = JobEnvelope::new(
+            "dm",
+            "process_automation_event",
+            None,
+            "key",
+            serde_json::json!({"x": 1}),
+        );
+        let encoded = serde_json::to_string(&job).unwrap();
+        let decoded: JobEnvelope = serde_json::from_str(&encoded).unwrap();
+        assert_eq!(decoded.idempotency_key, "key");
+        assert_eq!(decoded.definition, "process_automation_event");
+    }
+}

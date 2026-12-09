@@ -1,10 +1,11 @@
 //! Main API / gateway server.
-use simplixin::{config::Config, jobs, routes, state::AppState};
+use simplixin::{config::Config, jobs, routes, service::dispatch, state::AppState};
 use tokio::net::TcpListener;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    simplixin::init_crypto_provider();
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
@@ -36,8 +37,22 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let address = format!("0.0.0.0:{}", config.port);
     let listener = TcpListener::bind(&address).await?;
     let state = AppState::new(pool, config);
+    // The local poller still handles definitions without a dedicated worker;
+    // Redis-dispatched runs are skipped by its claim query.
     tokio::spawn(jobs::run_worker(state.clone()));
     tokio::spawn(jobs::run_publish_fallbacks(state.clone()));
+    // With Redis configured, relay routed jobs to the worker services.
+    // Without it, everything stays in Postgres and the local poller owns it.
+    if let Some(url) = state.config.redis_url.clone() {
+        match simplixin_queue::Queue::connect(&url).await {
+            Ok(queue) => {
+                tokio::spawn(dispatch::run_dispatcher(state.clone(), queue));
+            }
+            Err(err) => {
+                tracing::error!(error = %err, "failed to connect to redis; running Postgres-only");
+            }
+        }
+    }
     tracing::info!(%address, "api server listening");
     axum::serve(listener, routes::router(state)).await?;
     Ok(())

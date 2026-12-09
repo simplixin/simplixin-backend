@@ -14,6 +14,7 @@ async fn health() -> Json<Value> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    simplixin::init_crypto_provider();
     tracing_subscriber::registry()
         .with(
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
@@ -29,7 +30,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .connect(&config.database_url_pooled)
         .await?;
     let state = AppState::new(pool, config);
-    tokio::spawn(jobs::run_worker_for(state.clone(), DEFINITIONS));
+    jobs::spawn_worker_for(state.clone(), "worker-dm", DEFINITIONS).await;
     let port: u16 = std::env::var("WORKER_DM_PORT")
         .ok()
         .and_then(|v| v.parse().ok())

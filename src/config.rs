@@ -40,6 +40,16 @@ pub struct Config {
     pub rag_service_url: String,
     pub rag_service_port: u16,
     pub internal_service_token: Option<String>,
+    /// Redis/Upstash transport for job delivery. None => Postgres-only mode.
+    pub redis_url: Option<String>,
+    /// Prefix for per-service job streams (`{prefix}:{service}`).
+    pub job_stream_prefix: String,
+    /// Redis consumer group shared by the pilot workers.
+    pub job_consumer_group: String,
+    /// Reclaim pending stream entries idle longer than this (milliseconds).
+    pub job_reclaim_idle_ms: usize,
+    /// How often the dispatch relay scans for due jobs (milliseconds).
+    pub dispatch_poll_interval_ms: u64,
     pub google_client_id: Option<String>,
     #[allow(dead_code)]
     pub google_client_secret: Option<String>,
@@ -59,6 +69,7 @@ impl std::fmt::Debug for Config {
             .field("maileroo_configured", &self.maileroo_api_key.is_some())
             .field("zernio_configured", &self.zernio_api_key.is_some())
             .field("r2_configured", &self.r2_account_id.is_some())
+            .field("redis_configured", &self.redis_url.is_some())
             .field("embedding_provider", &self.embedding_provider)
             .finish_non_exhaustive()
     }
@@ -157,6 +168,15 @@ impl Config {
             rag_service_url: env_or("RAG_SERVICE_URL", "http://127.0.0.1:8001"),
             rag_service_port: env_or("RAG_SERVICE_PORT", "8001").parse().unwrap_or(8001),
             internal_service_token: env_opt("INTERNAL_SERVICE_TOKEN"),
+            redis_url: env_opt("REDIS_URL").or_else(|| env_opt("UPSTASH_REDIS_URL")),
+            job_stream_prefix: env_or("JOB_STREAM_PREFIX", "simplixin:jobs"),
+            job_consumer_group: env_or("JOB_CONSUMER_GROUP", "simplixin:workers"),
+            job_reclaim_idle_ms: env_or("JOB_RECLAIM_IDLE_MS", "60000")
+                .parse()
+                .unwrap_or(60_000),
+            dispatch_poll_interval_ms: env_or("DISPATCH_POLL_INTERVAL_MS", "2000")
+                .parse()
+                .unwrap_or(2_000),
             google_client_id: env_opt("GOOGLE_CLIENT_ID"),
             google_client_secret: env_opt("GOOGLE_CLIENT_SECRET"),
             github_client_id: env_opt("GITHUB_CLIENT_ID"),

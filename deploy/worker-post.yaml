@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: worker-post
+  namespace: simplixin
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: worker-post }
+  template:
+    metadata:
+      labels: { app: worker-post }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8011"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: worker-post
+          image: registry.example.com/simplixin:latest
+          command: ["/app/worker-post"]
+          ports: [{ containerPort: 8011 }]
+          envFrom:
+            - configMapRef: { name: simplixin-env }
+            - secretRef: { name: simplixin-secrets }
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: simplixin-worker-post
+          readinessProbe:
+            httpGet: { path: /health, port: 8011 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8011 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }

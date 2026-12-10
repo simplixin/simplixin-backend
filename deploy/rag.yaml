@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag
+  namespace: simplixin
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rag }
+  template:
+    metadata:
+      labels: { app: rag }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8001"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: rag
+          image: registry.example.com/simplixin:latest
+          command: ["/app/rag"]
+          ports: [{ containerPort: 8001 }]
+          envFrom:
+            - configMapRef: { name: simplixin-env }
+            - secretRef: { name: simplixin-secrets }
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: simplixin-rag
+          readinessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8001 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 500m, memory: 1Gi }
+            limits: { cpu: "2", memory: 4Gi }

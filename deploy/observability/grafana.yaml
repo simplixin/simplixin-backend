@@ -1,0 +1,128 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-provisioning
+  namespace: observability
+data:
+  datasources.yml: |
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: false
+  dashboards.yml: |
+    apiVersion: 1
+    providers:
+      - name: Simplixin
+        orgId: 1
+        folder: Simplixin
+        type: file
+        disableDeletion: false
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboards
+  namespace: observability
+data:
+  simplixin.json: |
+    {
+      "uid": "simplixin-overview",
+      "title": "Simplixin Overview",
+      "tags": ["simplixin"],
+      "timezone": "utc",
+      "schemaVersion": 39,
+      "refresh": "10s",
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "HTTP requests by status",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+          "targets": [
+            {"expr": "sum by (status) (rate(simplixin_http_requests_total[5m]))", "legendFormat": "{{status}}"}
+          ]
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "Job executions by outcome",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+          "targets": [
+            {"expr": "sum by (outcome) (rate(simplixin_jobs_total[5m]))", "legendFormat": "{{outcome}}"}
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Redis dispatch / reclaim",
+          "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+          "targets": [
+            {"expr": "sum(rate(simplixin_redis_dispatched_total[5m]))", "legendFormat": "dispatched"},
+            {"expr": "sum(rate(simplixin_redis_reclaimed_total[5m]))", "legendFormat": "reclaimed"}
+          ]
+        },
+        {
+          "id": 4,
+          "type": "stat",
+          "title": "Uptime by service (seconds)",
+          "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+          "targets": [
+            {"expr": "simplixin_uptime_seconds", "legendFormat": "{{service}}"}
+          ]
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: grafana }
+  template:
+    metadata:
+      labels: { app: grafana }
+    spec:
+      containers:
+        - name: grafana
+          image: grafana/grafana:12.3.0
+          ports: [{ containerPort: 3000 }]
+          env:
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: grafana-admin
+                  namespace: observability
+                  key: password
+          volumeMounts:
+            - { name: provisioning, mountPath: /etc/grafana/provisioning }
+            - { name: dashboards, mountPath: /var/lib/grafana/dashboards }
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }
+      volumes:
+        - name: provisioning
+          configMap:
+            name: grafana-provisioning
+        - name: dashboards
+          configMap:
+            name: grafana-dashboards
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  selector: { app: grafana }
+  ports: [{ name: http, port: 3000, targetPort: 3000 }]

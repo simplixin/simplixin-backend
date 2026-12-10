@@ -22,13 +22,16 @@ The API service applies migrations on startup; other services only connect.
 ## Workspace crates
 
 ```
-crates/common   shared config, auth, errors, provider and state re-exports
-crates/db       shared sqlx pool helper + service re-exports
+crates/common   config, auth, errors, providers, storage, email, AI clients,
+                AppState, tracing setup and Prometheus metrics
+crates/db       service layer, idempotent job enqueue, pooled connection helper
 crates/queue    Redis Streams transport (consumer groups, ack, stale reclaim)
 ```
 
-`src/lib.rs` is the shared library the binaries link. Domain code is still there;
-it will move into the crates incrementally.
+The migration is complete: cross-service code lives in the crates, and the root
+crate re-exports it for the HTTP handlers, job executor, MCP catalog and routes.
+Every binary imports `Config`/`AppState` from `simplixin-common` and its pool from
+`simplixin-db`.
 
 ## Hybrid job queue
 
@@ -97,21 +100,28 @@ spec:
 One image, five Deployments, shared Postgres/R2/Redis. Scale each Deployment
 independently; RAG and workers get the most CPU/memory.
 
-## Observability and operations (design principles)
+## Observability and operations
 
-These are target conventions; no tracing/metrics tooling is installed yet.
+- **Orchestration:** k3s on Hetzner or OVHCloud. One image, five Deployments,
+  selected by `command:`. Manifests are in `deploy/` (`kubectl apply -k deploy`).
+- **Tracing:** every binary calls `init_telemetry`. With
+  `OTEL_EXPORTER_OTLP_ENDPOINT` set, key operations emit OTLP/JSON spans over
+  HTTP to Jaeger (a small built-in exporter; no separate OpenTelemetry SDK).
+- **Metrics:** every service exposes `GET /metrics` with `simplixin_http_requests_total`,
+  `simplixin_jobs_total`, `simplixin_redis_dispatched_total`,
+  `simplixin_redis_reclaimed_total`, `simplixin_up` and `simplixin_uptime_seconds`.
+  Prometheus scrapes all five services every 15s; the provisioned Grafana
+  dashboard "Simplixin Overview" covers request rate, job outcomes and dispatch.
+- **Health:** `/health` on every service, `/ready` on the API. Both are wired to
+  k3s liveness/readiness probes.
+- **Local stack:** `docker compose -f compose.observability.yml up` runs Jaeger,
+  Prometheus and Grafana; configs live under `observability/`.
 
-- **Orchestration:** k3s (lightweight Kubernetes) on Hetzner or OVHCloud. One image, five Deployments, selected by `command:`.
-- **Control:** `kubectl` for apply/rollout/logs/port-forward. Manifests will live under `deploy/` (not created yet).
-- **Tracing:** OpenTelemetry spans propagated between services, exported over OTLP to Jaeger. Every request carries a trace/span id; internal service calls forward it.
-- **Metrics:** each service exposes `/metrics` in Prometheus format; Prometheus scrapes the pods and Grafana dashboards cover request rate, job throughput, embedding latency, and cost.
-- **Health:** every service exposes `/health` for liveness/readiness probes.
-
-Env vars reserved for the future (not used yet): `OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_SERVICE_NAME`, `JAEGER_ENDPOINT`, `PROMETHEUS_PORT`.
+See `deploy/README.md` for setup and verification commands.
 
 ## Remaining migration work
 
 - Move API-specific routes out of `src/handler` into the API binary crate.
 - Move RAG domain code from the root library into `crates/rag` when ready.
 - Add Redis pub/sub for realtime instead of polling `realtime_events`.
-- Move domain code from `src/` into `crates/common` and `crates/db` when ready.
+- Propagate trace context on internal service calls (API → RAG, API → Gateway).

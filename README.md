@@ -14,13 +14,23 @@ Early implementation. Foundation, auth/tenancy, workspace CRUD, posts publishing
    The server loads `.env` via `dotenvy`; all other config is optional and degrades to explicit errors, never fake data.
 3. `cargo run` — the app applies `migrations/` at startup and listens on `0.0.0.0:8000`.
 
-`docker compose up --build` builds from `Dockerfile`; `compose.dev.yml` expects a prebuilt `target/release/simplixin` (`cargo build --release` first).
+`docker compose up --build` runs the five local services from one image. `compose.dev.yml` expects a prebuilt `target/release/simplixin` (`cargo build --release` first). The local observability stack is `docker compose -f compose.observability.yml up`.
+
+## Workspace and deployment
+
+One Cargo workspace, one image, five binaries: `api`, `rag`, `worker-dm`,
+`worker-post`, `gateway`. Shared code lives in `crates/common` (config, auth,
+providers, state, tracing, metrics), `crates/db` (service layer, job enqueue)
+and `crates/queue` (Redis Streams). k3s selects each process with `command:`;
+manifests and setup are in `deploy/` (`kubectl apply -k deploy`). See
+`docs/microservices.md` and `deploy/README.md`.
 
 ## Verification
 
 ```sh
-cargo test
-cargo clippy -- -D warnings
+cargo check --workspace
+cargo test --workspace
+cargo clippy --workspace -- -D warnings
 cargo fmt --check
 ```
 
@@ -35,7 +45,8 @@ Apply migrations to a clean database: `./scripts/dev-db.sh` then `for f in $(ls 
 - `docs/api/` — endpoint reference (as it is implemented).
 - `docs/frontend-wiring.md` — handoff for wiring the Next.js frontend to this API.
 - `docs/ai-providers.md` — OpenAI/Google configuration for embeddings, chat and agents.
-- `docs/microservices.md` — API/RAG service split, internal APIs and data ownership.
+- `docs/microservices.md` — service topology, hybrid job queue, observability and data ownership.
+- `deploy/README.md` — k3s deployment and verification commands.
 - `AGENTS.md` — instructions for future OpenCode sessions.
 - `docs/neon-deployment.md` — direct vs pooled connections and Render notes.
 - `docs/commit-conventions.md` — strict Conventional Commits (hook rejects generic messages).

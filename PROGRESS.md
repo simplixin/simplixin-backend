@@ -84,3 +84,10 @@ Remaining: rebuild/restart with the provisioning change and verify a fresh signu
 - Pinned rustls to the `aws_lc_rs` crypto provider at startup (both `ring` and `aws-lc-rs` were pulled in, causing a runtime panic on first TLS use).
 - Verified the Streams transport against a local Redis (`publish`/`claim`/`ack`/`reclaim` smoke test passes). The Upstash token in `.env` is currently invalid — Upstash returns `WRONGPASS` over both REST and the `rediss://` endpoint — so live Upstash verification is pending a corrected token.
 - Design principles recorded in `docs/microservices.md`: k3s + `kubectl`, OpenTelemetry → Jaeger, Prometheus → Grafana. No observability tooling installed.
+
+## 2026-12-10 — Microservice migration and deployment readiness
+
+- Finalized the workspace split: `crates/common` now owns config, errors, auth, providers, storage, email, AI clients, `AppState`, tracing setup and Prometheus metrics; `crates/db` owns the service layer, idempotent job enqueue and the pooled connection helper. The root crate re-exports them, so handlers/routes/jobs/MCP keep their existing paths while every binary consumes the crates directly.
+- Added `init_telemetry` (OTLP/JSON over HTTP → Jaeger) and a lightweight process-local Prometheus registry exposed as `GET /metrics` on all five services.
+- Added k3s manifests under `deploy/` (namespace, configmap, secret template, five Deployments with `command:`, Services, Ingress, and Jaeger/Prometheus/Grafana workloads), a `kustomization.yaml`, and `deploy/README.md`. Local stack: `compose.observability.yml` plus `observability/` configs and a provisioned Grafana dashboard.
+- Grafana OSS tarball is downloaded manually by the operator (the in-session curl stalled); k3s uses the official Grafana image, so the local binary is only for developer use.

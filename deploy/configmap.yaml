@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: simplixin-env
+  namespace: simplixin
+data:
+  APP_BASE_URL: "https://api.simplixin.example.com"
+  CORS_ORIGINS: "https://app.simplixin.example.com"
+  EMBEDDING_PROVIDER: "google"
+  EMBEDDING_MODEL: "gemini-embedding-001"
+  EMBEDDING_DIMENSIONS: "768"
+  EMBEDDING_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/openai"
+  CHAT_PROVIDER: "google"
+  CHAT_MODEL: "gemini-flash-lite-latest"
+  CHAT_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/openai"
+  ZERNIO_BASE_URL: "https://zernio.com/api/v1"
+  RAG_SERVICE_URL: "http://rag:8001"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector.observability.svc:4317"
+  JOB_STREAM_PREFIX: "simplixin:jobs"
+  JOB_CONSUMER_GROUP: "simplixin:workers"
+  JOB_RECLAIM_IDLE_MS: "60000"
+  DISPATCH_POLL_INTERVAL_MS: "2000"
+  RUST_LOG: "info"

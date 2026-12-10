@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gateway
+  namespace: simplixin
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: gateway }
+  template:
+    metadata:
+      labels: { app: gateway }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8012"
+        prometheus.io/path: "/metrics"
+    spec:
+      containers:
+        - name: gateway
+          image: registry.example.com/simplixin:latest
+          command: ["/app/gateway"]
+          ports: [{ containerPort: 8012 }]
+          envFrom:
+            - configMapRef: { name: simplixin-env }
+            - secretRef: { name: simplixin-secrets }
+          env:
+            - name: OTEL_SERVICE_NAME
+              value: simplixin-gateway
+          readinessProbe:
+            httpGet: { path: /health, port: 8012 }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: 8012 }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 256Mi }
+            limits: { cpu: "1", memory: 1Gi }

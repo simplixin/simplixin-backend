@@ -1,0 +1,47 @@
+{
+  "uid": "simplixin-overview",
+  "title": "Simplixin Overview",
+  "tags": ["simplixin"],
+  "timezone": "utc",
+  "schemaVersion": 39,
+  "refresh": "10s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "HTTP requests by status",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 0},
+      "targets": [
+        {"expr": "sum by (status) (rate(simplixin_http_requests_total[5m]))", "legendFormat": "{{status}}"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Job executions by outcome",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 0},
+      "targets": [
+        {"expr": "sum by (outcome) (rate(simplixin_jobs_total[5m]))", "legendFormat": "{{outcome}}"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Redis dispatch / reclaim",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 8},
+      "targets": [
+        {"expr": "sum(rate(simplixin_redis_dispatched_total[5m]))", "legendFormat": "dispatched"},
+        {"expr": "sum(rate(simplixin_redis_reclaimed_total[5m]))", "legendFormat": "reclaimed"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Uptime by service (seconds)",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 8},
+      "targets": [
+        {"expr": "simplixin_uptime_seconds", "legendFormat": "{{service}}"}
+      ]
+    }
+  ]
+}

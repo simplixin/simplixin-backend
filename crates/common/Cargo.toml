@@ -4,4 +4,27 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-simplixin = { path = "../.." }
+argon2 = "0.6.0"
+async-trait = "0.1"
+aws-sdk-s3 = "1.161.0"
+axum = { version = "0.8.9", features = ["macros"] }
+dotenvy = "0.15.7"
+hex = "0.4"
+pdf-extract = "0.12"
+hmac = "0.12"
+jsonwebtoken = { version = "12.0.0", features = ["aws_lc_rs"] }
+password-hash = "0.6"
+reqwest = { version = "0.13.5", features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10"
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "tls-rustls", "postgres", "uuid", "json", "time"] }
+subtle = "2.6"
+tera = { version = "2.4.0", features = ["glob_fs"] }
+time = "0.3.55"
+tokio = { version = "1.54.1", features = ["full"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+utoipa = { version = "6.0.0", features = ["axum_extras"] }
+uuid = { version = "1.29.3", features = ["serde", "v4", "v5", "v6", "v7", "v8"] }

@@ -3,14 +3,16 @@ use axum::{
     Json, Router,
     extract::State,
     http::HeaderMap,
+    response::IntoResponse,
     routing::{get, post},
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
-use simplixin::{ai::rag::chat_completion, config::Config, error::ApiError, state::AppState};
-use std::time::Duration;
+use simplixin::ai::rag::chat_completion;
+use simplixin_common::{
+    config::Config, error::ApiError, init_telemetry, metrics, state::AppState, track_http_metrics,
+};
 use tokio::net::TcpListener;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Clone)]
 struct GatewayState {
@@ -44,6 +46,13 @@ fn authorized(state: &GatewayState, headers: &HeaderMap) -> Result<(), ApiError>
 
 async fn health() -> Json<Value> {
     Json(json!({"status": "ok", "service": "gateway"}))
+}
+
+async fn prometheus() -> impl IntoResponse {
+    (
+        [("content-type", "text/plain; version=0.0.4; charset=utf-8")],
+        metrics().render("gateway"),
+    )
 }
 
 async fn infer(
@@ -84,19 +93,9 @@ async fn infer(
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     simplixin::init_crypto_provider();
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    init_telemetry("gateway")?;
     let config = Config::from_env()?;
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(5)
-        .min_connections(0)
-        .acquire_timeout(Duration::from_secs(30))
-        .connect(&config.database_url_pooled)
-        .await?;
+    let pool = simplixin_db::connect(&config.database_url_pooled, 5).await?;
     let app = AppState::new(pool, config.clone());
     let state = GatewayState {
         app,
@@ -104,7 +103,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     let router = Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(prometheus))
         .route("/v1/infer", post(infer))
+        .layer(axum::middleware::from_fn(track_http_metrics))
         .with_state(state);
     let port: u16 = std::env::var("GATEWAY_PORT")
         .ok()

@@ -16,7 +16,9 @@ use simplixin_queue::{ClaimedMessage, Queue};
 use sqlx::PgPool;
 
 /// Idempotently enqueue a job. Reusing an idempotency key returns the original
-/// run id instead of creating a duplicate.
+/// run id instead of creating a duplicate. The durable insert lives in
+/// `simplixin-db` so the service layer can enqueue without depending on this
+/// executor.
 pub async fn enqueue(
     pool: &PgPool,
     workspace_id: Uuid,
@@ -24,22 +26,14 @@ pub async fn enqueue(
     idempotency_key: &str,
     payload: Value,
 ) -> ApiResult<Uuid> {
-    if !DEFINITIONS.contains(&definition_name) {
-        return Err(ApiError::bad_request(format!(
-            "Unknown job definition '{definition_name}'"
-        )));
-    }
-    if idempotency_key.is_empty() || idempotency_key.len() > 512 {
-        return Err(ApiError::validation("Invalid job idempotency key"));
-    }
-    sqlx::query_scalar::<_, Uuid>(ENQUEUE_SQL)
-        .bind(workspace_id)
-        .bind(definition_name)
-        .bind(idempotency_key)
-        .bind(payload)
-        .fetch_one(pool)
-        .await
-        .map_err(Into::into)
+    simplixin_db::jobs::enqueue(
+        pool,
+        workspace_id,
+        definition_name,
+        idempotency_key,
+        payload,
+    )
+    .await
 }
 
 /// Run the job worker forever. Spawn this with `tokio::spawn` during start-up.
@@ -157,6 +151,14 @@ async fn process_job(state: &AppState, job: ClaimedJob, limits: &JobLimits) {
         workspace_id = ?job.workspace_id,
         attempts = job.attempts,
         "executing job"
+    );
+    simplixin_common::emit_trace(
+        "job.execute",
+        vec![
+            ("job.id", id.to_string()),
+            ("job.definition", definition.clone()),
+            ("job.workspace_id", format!("{:?}", job.workspace_id)),
+        ],
     );
 
     match execute(state, &job).await {

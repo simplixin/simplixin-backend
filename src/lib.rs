@@ -1,22 +1,19 @@
-//! Shared library for the Simplixin API and the extracted RAG service.
-pub mod ai;
-pub mod auth;
-pub mod config;
-pub mod email;
-pub mod error;
+//! Shared library for the Simplixin API and the extracted service binaries.
+//!
+//! Cross-service contracts live in `simplixin-common`; SQL queries and the
+//! service layer live in `simplixin-db`. They are re-exported here so the
+//! HTTP handlers, job executor, MCP catalog and routes keep their original
+//! `crate::config` / `crate::service` paths.
+
+pub use simplixin_common::{
+    ai, auth, config, email, error, metrics, provider, state, storage, telemetry,
+};
+pub use simplixin_db::service;
+
 pub mod handler;
 pub mod jobs;
 pub mod mcp;
 pub mod openapi;
-pub mod provider;
 pub mod routes;
-pub mod service;
-pub mod state;
-pub mod storage;
 
-/// Pin rustls's process-wide crypto provider. Several dependencies pull in
-/// both `ring` and `aws-lc-rs`, so rustls cannot auto-select one and panics on
-/// the first TLS connection. Idempotent: later calls are harmless.
-pub fn init_crypto_provider() {
-    let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
-}
+pub use simplixin_common::{init_crypto_provider, init_telemetry, track_http_metrics};

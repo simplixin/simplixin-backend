@@ -3269,6 +3269,8 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "simplixin-common",
+ "simplixin-db",
  "simplixin-queue",
  "sqlx",
  "subtle",
@@ -3289,16 +3291,48 @@ dependencies = [
 name = "simplixin-common"
 version = "0.1.0"
 dependencies = [
- "simplixin",
+ "argon2",
+ "async-trait",
+ "aws-sdk-s3",
+ "axum",
+ "dotenvy",
+ "hex",
+ "hmac 0.12.1",
+ "jsonwebtoken",
+ "password-hash",
+ "pdf-extract",
+ "reqwest",
+ "rustls 0.23.46",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "subtle",
+ "tera",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "utoipa",
+ "uuid",
 ]
 
 [[package]]
 name = "simplixin-db"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "hex",
+ "serde",
  "serde_json",
- "simplixin",
+ "sha2 0.10.9",
+ "simplixin-common",
+ "simplixin-queue",
  "sqlx",
+ "time",
+ "tokio",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

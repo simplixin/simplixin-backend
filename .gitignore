@@ -1,3 +1,8 @@
 /target
 .env.local
 *.env
+deploy/secret.yaml
+deploy/observability/secret.yaml
+grafana.tar.gz
+/kubectl
+/kubectl.sha256

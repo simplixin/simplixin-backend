@@ -4,6 +4,7 @@
 //! Exposes an internal HTTP API to the main API service and runs its own
 //! durable embedding worker so CPU-heavy work is isolated from request handling.
 
+use axum::response::IntoResponse;
 use axum::{
     Json, Router,
     extract::State,
@@ -13,16 +14,15 @@ use axum::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 use simplixin::{
-    config::Config,
-    error::ApiError,
     jobs,
     service::entitlement,
     service::rag_core::{AskRequest, PdfIngestRequest, ask_question, ingest_pdf},
-    state::AppState,
+};
+use simplixin_common::{
+    config::Config, error::ApiError, init_telemetry, metrics, state::AppState, track_http_metrics,
 };
 use std::{sync::Arc, time::Duration};
 use tokio::net::TcpListener;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[derive(Clone)]
 struct RagState {
@@ -70,6 +70,13 @@ async fn health() -> Json<Value> {
     Json(json!({"status": "ok", "service": "rag"}))
 }
 
+async fn prometheus() -> impl IntoResponse {
+    (
+        [("content-type", "text/plain; version=0.0.4; charset=utf-8")],
+        metrics().render("rag"),
+    )
+}
+
 async fn ingest(
     State(state): State<RagState>,
     headers: HeaderMap,
@@ -111,22 +118,10 @@ async fn embedding_worker(app: Arc<AppState>) {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    simplixin::init_crypto_provider();
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    init_telemetry("rag")?;
 
     let config = Config::from_env()?;
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(10)
-        .min_connections(0)
-        .acquire_timeout(Duration::from_secs(30))
-        .idle_timeout(Some(Duration::from_secs(300)))
-        .connect(&config.database_url_pooled)
-        .await?;
+    let pool = simplixin_db::connect(&config.database_url_pooled, 10).await?;
     let app = Arc::new(AppState::new(pool, config.clone()));
     let state = RagState {
         app: app.clone(),
@@ -135,8 +130,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let router = Router::new()
         .route("/health", get(health))
+        .route("/metrics", get(prometheus))
         .route("/internal/knowledge/ingest", post(ingest))
         .route("/internal/knowledge/ask", post(ask_handler))
+        .layer(axum::middleware::from_fn(track_http_metrics))
         .with_state(state)
         .layer(tower_http::cors::CorsLayer::new().allow_origin(tower_http::cors::Any));
 

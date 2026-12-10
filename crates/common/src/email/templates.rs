@@ -12,8 +12,11 @@ pub struct EmailRenderer {
 impl EmailRenderer {
     pub fn new() -> ApiResult<Self> {
         let mut tera = Tera::new();
-        tera.load_from_glob("templates/email/**/*")
-            .map_err(|e| ApiError::internal(format!("email template load failed: {e}")))?;
+        tera.load_from_glob(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../templates/email/**/*"
+        ))
+        .map_err(|e| ApiError::internal(format!("email template load failed: {e}")))?;
         Ok(Self { tera })
     }
 

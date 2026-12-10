@@ -13,6 +13,7 @@ use axum::{
     Json, Router,
     extract::{Extension, State},
     http::header,
+    response::IntoResponse,
     routing::{get, post},
 };
 use tower_http::cors::{Any, CorsLayer};
@@ -38,6 +39,7 @@ pub fn router(state: AppState) -> Router {
     let api = Router::new()
         .route("/health", get(root::health))
         .route("/ready", get(root::ready))
+        .route("/metrics", get(metrics_handler))
         .route("/openapi.json", get(root::openapi))
         .route("/v1/page", get(page::page))
         .nest("/v1/auth", auth::auth_routes())
@@ -136,6 +138,7 @@ pub fn router(state: AppState) -> Router {
         .merge(crate::handler::workflow::routes())
         .merge(crud::crud_routes())
         .merge(frontend_aliases())
+        .layer(axum::middleware::from_fn(crate::track_http_metrics))
         .layer(Extension(keys))
         .layer(cors)
         .with_state(state);
@@ -178,4 +181,12 @@ async fn enqueue_collector(
     )
     .await?;
     Ok(Json(serde_json::json!({"queued": true, "job_id": job_id})))
+}
+
+/// Prometheus scrape endpoint for the API service.
+async fn metrics_handler() -> impl IntoResponse {
+    (
+        [("content-type", "text/plain; version=0.0.4; charset=utf-8")],
+        crate::metrics().render("api"),
+    )
 }

@@ -41,38 +41,7 @@ pub(crate) const DEFAULT_FALLBACK_BACKOFF_SECONDS: i64 = 300;
 pub(crate) const MAX_FALLBACK_BACKOFF_SECONDS: i64 = 86_400;
 pub(crate) const DEFAULT_FALLBACK_BUCKET: &str = "simplixin-media-private";
 
-/// Definitions this worker knows how to execute. Unknown names are rejected
-/// explicitly instead of being silently marked successful.
-pub const DEFINITIONS: &[&str] = &[
-    "publish_social_post",
-    "sync_provider_status",
-    "refresh_social_tokens",
-    "collect_analytics",
-    "fetch_rss_feed",
-    "poll_repurposing",
-    "generate_embeddings",
-    "dispatch_webhook",
-    "cleanup_media",
-    "process_automation_event",
-    "run_workflow",
-    "provision_brand_profile",
-];
-
-/// One statement: insert-or-reuse. The `union all` branch returns the existing
-/// id when `ON CONFLICT DO NOTHING` skipped the insert, without a second round
-/// trip (and without a race where the conflicting row is removed in between).
-pub(crate) const ENQUEUE_SQL: &str = r#"
-    with inserted as (
-        insert into public.job_runs (workspace_id, definition_name, idempotency_key, payload)
-        values ($1, $2, $3, $4)
-        on conflict (idempotency_key) do nothing
-        returning id
-    )
-    select id from inserted
-    union all
-    select id from public.job_runs where idempotency_key = $3
-    limit 1
-"#;
+pub use simplixin_db::jobs::DEFINITIONS;
 
 #[derive(Debug, sqlx::FromRow)]
 pub(crate) struct ClaimedJob {
@@ -233,14 +202,6 @@ mod tests {
         assert_eq!(compute_backoff(0, 60, 3_600), 60);
         assert_eq!(compute_backoff(1, 0, 3_600), 0);
         assert_eq!(compute_backoff(4, 60, 10), 10);
-    }
-
-    #[test]
-    fn enqueue_sql_is_idempotent() {
-        assert!(ENQUEUE_SQL.contains("insert into public.job_runs"));
-        assert!(ENQUEUE_SQL.contains("on conflict (idempotency_key) do nothing"));
-        assert!(ENQUEUE_SQL.contains("returning id"));
-        assert!(ENQUEUE_SQL.contains("where idempotency_key = $3"));
     }
 
     #[test]

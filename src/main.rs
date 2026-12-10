@@ -1,38 +1,21 @@
-//! Main API / gateway server.
-use simplixin::{config::Config, jobs, routes, service::dispatch, state::AppState};
+//! API service: auth, dashboard reads, webhooks, job enqueue and dispatch.
+use simplixin::{jobs, routes, service::dispatch};
+use simplixin_common::{config::Config, init_telemetry, state::AppState};
 use tokio::net::TcpListener;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    simplixin::init_crypto_provider();
-    tracing_subscriber::registry()
-        .with(
-            tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
-        )
-        .with(tracing_subscriber::fmt::layer())
-        .init();
+    init_telemetry("api")?;
 
     let config = Config::from_env()?;
 
     // Migrations use the direct endpoint (session advisory lock); traffic uses
     // the pooled endpoint. The RAG service runs against the same database.
-    let migration_pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(1)
-        .acquire_timeout(std::time::Duration::from_secs(30))
-        .connect(&config.database_url)
-        .await?;
+    let migration_pool = simplixin_db::connect(&config.database_url, 1).await?;
     sqlx::migrate!("./migrations").run(&migration_pool).await?;
     migration_pool.close().await;
 
-    let pool = sqlx::postgres::PgPoolOptions::new()
-        .max_connections(20)
-        .min_connections(0)
-        .acquire_timeout(std::time::Duration::from_secs(30))
-        .idle_timeout(Some(std::time::Duration::from_secs(300)))
-        .max_lifetime(Some(std::time::Duration::from_secs(1800)))
-        .connect(&config.database_url_pooled)
-        .await?;
+    let pool = simplixin_db::connect(&config.database_url_pooled, 20).await?;
 
     let address = format!("0.0.0.0:{}", config.port);
     let listener = TcpListener::bind(&address).await?;

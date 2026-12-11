@@ -14,7 +14,7 @@ Rust/axum + Postgres replacement for the Simplixin (ex-TryPost) Supabase backend
 ## Local setup gotchas
 - `.env` is gitignored. `DATABASE_URL` is the direct/unpooled Neon endpoint used by migrations; `DATABASE_URL_POOLED` is the `-pooler` endpoint used by app traffic. Both require `sslmode=require` and SQLx `tls-rustls`.
 - `Config::from_env()` calls `dotenvy::dotenv()`, so `.env` IS loaded at startup. For Render, set the same variables as platform env vars instead.
-- `compose.dev.yml` copies a prebuilt `target/release/simplixin`, so `cargo build --release` first. `compose.yml`/`Dockerfile` build from source (Rust 1.99.1); local dev files are excluded via `.dockerignore`.
+- `docker-compose.yml` is the single local stack: five app services by default, plus `dev` (local Postgres) and `observability` (Jaeger/Prometheus/Grafana) profiles. It builds from source via `Dockerfile` (Rust 1.99.1); local dev files are excluded via `.dockerignore`.
 - `sqlx::migrate!()` runs the final `migrations/` set at startup. The old `reference.migrations/` snapshots were removed after adaptation.
 
 ## Structure & invariants

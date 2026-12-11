@@ -88,6 +88,20 @@ Remaining: rebuild/restart with the provisioning change and verify a fresh signu
 ## 2026-12-10 — Microservice migration and deployment readiness
 
 - Finalized the workspace split: `crates/common` now owns config, errors, auth, providers, storage, email, AI clients, `AppState`, tracing setup and Prometheus metrics; `crates/db` owns the service layer, idempotent job enqueue and the pooled connection helper. The root crate re-exports them, so handlers/routes/jobs/MCP keep their existing paths while every binary consumes the crates directly.
-- Added `init_telemetry` (OTLP/JSON over HTTP → Jaeger) and a lightweight process-local Prometheus registry exposed as `GET /metrics` on all five services.
+- Added `init_telemetry` (OpenTelemetry SDK → OTLP/gRPC → Jaeger) and a lightweight process-local Prometheus registry exposed as `GET /metrics` on all five services.
 - Added k3s manifests under `deploy/` (namespace, configmap, secret template, five Deployments with `command:`, Services, Ingress, and Jaeger/Prometheus/Grafana workloads), a `kustomization.yaml`, and `deploy/README.md`. Local stack: `compose.observability.yml` plus `observability/` configs and a provisioned Grafana dashboard.
 - Grafana OSS tarball is downloaded manually by the operator (the in-session curl stalled); k3s uses the official Grafana image, so the local binary is only for developer use.
+
+## 2026-12-11 — Grafana install, OpenTelemetry SDK and AWS guide
+
+- Installed Grafana 13.4.0 into `~/.local/opt/grafana` (v13 ships a single `grafana` binary; symlinks provide `grafana-server`/`grafana-cli`). Verified it serves `/api/health` and provisions the Prometheus datasource from `observability/grafana/provisioning`.
+- Replaced the temporary dependency-free OTLP/JSON emitter with the real OpenTelemetry SDK (`opentelemetry`, `opentelemetry_sdk`, `opentelemetry-otlp`, `tracing-opentelemetry`). HTTP requests and job executions now emit real spans via `#[instrument]`.
+- Added `deploy/AWS.md`: a step-by-step k3s-on-EC2 deployment guide covering VPC/security groups, IAM for ECR, EC2 launch, k3s install, ECR push, secrets, manifests, Route 53 + cert-manager TLS, verification, scaling and day-2 operations.
+
+## 2026-12-11 — Repo cleanup and deployment clarity
+
+- Merged `compose.yml`, `compose.dev.yml`, `compose.observability.yml` and `Dockerfile.dev` into a single `docker-compose.yml` with `dev` and `observability` profiles. Removed the redundant files and updated AGENTS.md/README/docs.
+- Completed the cluster environment mapping: `deploy/configmap.yaml` (non-secret) plus `deploy/secret.template.yaml` (credentials) now cover every variable read from `.env`. Documented that `secret.yaml` is the cluster's `.env`.
+- Recorded the Envoy decision: Traefik handles ingress; Envoy sidecars/mesh are deferred until mTLS, traffic splitting or multi-cluster routing is needed.
+- Documented that PgBouncer is Neon's managed `-pooler` endpoint, not an in-repo implementation; local dev uses plain Postgres.
+- Moved stray `kubectl` downloads out of the repository root.

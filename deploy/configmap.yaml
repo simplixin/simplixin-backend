@@ -3,9 +3,22 @@ kind: ConfigMap
 metadata:
   name: simplixin-env
   namespace: simplixin
+# Non-secret runtime settings. Credentials and endpoints that embed tokens
+# belong in simplixin-secrets (see secret.template.yaml). Together these two
+# objects are the cluster equivalent of the local .env file.
 data:
+  # Public URLs
   APP_BASE_URL: "https://api.simplixin.example.com"
   CORS_ORIGINS: "https://app.simplixin.example.com"
+  ZERNIO_BASE_URL: "https://zernio.com/api/v1"
+  RAG_SERVICE_URL: "http://rag:8001"
+
+  # Auth token lifetimes
+  JWT_TTL_SECONDS: "3600"
+  REFRESH_TTL_DAYS: "30"
+
+  # AI providers (keys are in the Secret)
+  AI_PROVIDER: "google"
   EMBEDDING_PROVIDER: "google"
   EMBEDDING_MODEL: "gemini-embedding-001"
   EMBEDDING_DIMENSIONS: "768"
@@ -13,11 +26,29 @@ data:
   CHAT_PROVIDER: "google"
   CHAT_MODEL: "gemini-flash-lite-latest"
   CHAT_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/openai"
-  ZERNIO_BASE_URL: "https://zernio.com/api/v1"
-  RAG_SERVICE_URL: "http://rag:8001"
-  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector.observability.svc:4317"
+
+  # Mail identity (API key is in the Secret)
+  MAILEROO_FROM_NAME: "Simplixin"
+  MAILEROO_FROM_ADDRESS: "no-reply@example.com"
+
+  # R2 public metadata (access keys are in the Secret)
+  R2_BUCKET: ""
+  R2_PUBLIC_BUCKET: ""
+  R2_PUBLIC_BASE_URL: ""
+
+  # Job transport tuning
   JOB_STREAM_PREFIX: "simplixin:jobs"
   JOB_CONSUMER_GROUP: "simplixin:workers"
   JOB_RECLAIM_IDLE_MS: "60000"
   DISPATCH_POLL_INTERVAL_MS: "2000"
+
+  # Per-service ports (PORT is only consumed by the API)
+  PORT: "8000"
+  RAG_SERVICE_PORT: "8001"
+  WORKER_DM_PORT: "8010"
+  WORKER_POST_PORT: "8011"
+  GATEWAY_PORT: "8012"
+
+  # Observability
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector.observability.svc:4317"
   RUST_LOG: "info"

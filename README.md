@@ -14,7 +14,7 @@ Early implementation. Foundation, auth/tenancy, workspace CRUD, posts publishing
    The server loads `.env` via `dotenvy`; all other config is optional and degrades to explicit errors, never fake data.
 3. `cargo run` — the app applies `migrations/` at startup and listens on `0.0.0.0:8000`.
 
-`docker compose up --build` runs the five local services from one image. `compose.dev.yml` expects a prebuilt `target/release/simplixin` (`cargo build --release` first). The local observability stack is `docker compose -f compose.observability.yml up`.
+`docker compose up --build` runs the five local services from one image. Add `--profile dev` for local Postgres and `--profile observability` for Jaeger/Prometheus/Grafana — all four compose files were merged into one `docker-compose.yml`. Grafana 13 is installed at `~/.local/opt/grafana`; start it with `grafana server --homepath ~/.local/opt/grafana` (the v13 binary is `grafana`, with `grafana-server`/`grafana-cli` symlinks in `~/.local/bin`).
 
 ## Workspace and deployment
 
@@ -47,6 +47,7 @@ Apply migrations to a clean database: `./scripts/dev-db.sh` then `for f in $(ls 
 - `docs/ai-providers.md` — OpenAI/Google configuration for embeddings, chat and agents.
 - `docs/microservices.md` — service topology, hybrid job queue, observability and data ownership.
 - `deploy/README.md` — k3s deployment and verification commands.
+- `deploy/AWS.md` — step-by-step k3s-on-EC2 deployment to AWS.
 - `AGENTS.md` — instructions for future OpenCode sessions.
 - `docs/neon-deployment.md` — direct vs pooled connections and Render notes.
 - `docs/commit-conventions.md` — strict Conventional Commits (hook rejects generic messages).

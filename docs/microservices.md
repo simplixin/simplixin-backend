@@ -104,9 +104,10 @@ independently; RAG and workers get the most CPU/memory.
 
 - **Orchestration:** k3s on Hetzner or OVHCloud. One image, five Deployments,
   selected by `command:`. Manifests are in `deploy/` (`kubectl apply -k deploy`).
-- **Tracing:** every binary calls `init_telemetry`. With
-  `OTEL_EXPORTER_OTLP_ENDPOINT` set, key operations emit OTLP/JSON spans over
-  HTTP to Jaeger (a small built-in exporter; no separate OpenTelemetry SDK).
+- **Tracing:** every binary calls `init_telemetry`, which installs the
+  OpenTelemetry SDK with an OTLP/gRPC exporter to Jaeger when
+  `OTEL_EXPORTER_OTLP_ENDPOINT` is set. HTTP middleware and job execution create
+  tracing spans automatically.
 - **Metrics:** every service exposes `GET /metrics` with `simplixin_http_requests_total`,
   `simplixin_jobs_total`, `simplixin_redis_dispatched_total`,
   `simplixin_redis_reclaimed_total`, `simplixin_up` and `simplixin_uptime_seconds`.
@@ -114,10 +115,27 @@ independently; RAG and workers get the most CPU/memory.
   dashboard "Simplixin Overview" covers request rate, job outcomes and dispatch.
 - **Health:** `/health` on every service, `/ready` on the API. Both are wired to
   k3s liveness/readiness probes.
-- **Local stack:** `docker compose -f compose.observability.yml up` runs Jaeger,
-  Prometheus and Grafana; configs live under `observability/`.
+- **Local stack:** `docker compose --profile observability up -d` runs Jaeger,
+  Prometheus and Grafana; configs live under `observability/`. The single
+  `docker-compose.yml` also has a `dev` profile for local Postgres.
 
 See `deploy/README.md` for setup and verification commands.
+
+### Proxy / service-mesh decision
+
+Envoy is a Layer 3/4 and Layer 7 proxy used either as an edge ingress or as a
+sidecar data plane for a service mesh. It earns its keep when you need mTLS
+between services, retries/circuit breakers, canary or weighted routing, and
+uniform L7 telemetry across many polyglot services — usually with an xDS control
+plane such as Istio or Contour.
+
+For this pilot it is **not enabled**: k3s already ships Traefik for edge routing,
+the services are all Rust, spans are exported directly by the OpenTelemetry SDK,
+and Prometheus scrapes `/metrics` from each pod. Envoy sidecars would add five
+extra containers and a control plane without solving a problem we have yet.
+Revisit when mTLS, traffic splitting, or multi-cluster routing becomes a
+requirement; the OTel spans already carry the W3C trace context needed for
+proxy-side tracing then.
 
 ## Remaining migration work
 

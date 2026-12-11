@@ -1,5 +1,12 @@
 # Neon / Render deployment notes
 
+There is no PgBouncer process or config in this repository: pooling is provided
+by Neon's managed `-pooler` endpoint. `simplixin_db::connect` simply opens a
+normal SQLx pool against `DATABASE_URL_POOLED`; PgBouncer sits between that pool
+and Postgres and multiplexes connections in transaction mode. Local development
+uses a plain Postgres container with no pooler, which is why `DATABASE_URL_POOLED`
+falls back to `DATABASE_URL` when unset.
+
 ## Connection endpoints
 
 Neon provides two endpoints; this server uses both:

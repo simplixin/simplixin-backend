@@ -1,8 +1,13 @@
 # k3s deployment
 
 One image (`registry.example.com/simplixin:latest`) with five binaries. Each
-Deployment selects its process with `command:`; configure the cluster via the
-ConfigMap and the Secret.
+Deployment selects its process with `command:`.
+
+`deploy/secret.yaml` **is the cluster's `.env`** — every credential the services
+read lives there. `deploy/configmap.yaml` holds the non-secret settings; the two
+objects together cover every variable in `.env.example`. Each Deployment uses
+`envFrom` with both, so adding a variable means editing one of those two files
+and re-applying — there is no per-pod env file.
 
 ## First-time setup
 

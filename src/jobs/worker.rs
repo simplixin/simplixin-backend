@@ -138,6 +138,11 @@ async fn load_limits(pool: &PgPool) -> ApiResult<JobLimits> {
     ))
 }
 
+#[tracing::instrument(
+    name = "job.execute",
+    skip(state, limits),
+    fields(job_id = %job.id, definition = %job.definition_name, attempts = job.attempts)
+)]
 async fn process_job(state: &AppState, job: ClaimedJob, limits: &JobLimits) {
     let id = job.id;
     let definition = job.definition_name.clone();
@@ -152,15 +157,6 @@ async fn process_job(state: &AppState, job: ClaimedJob, limits: &JobLimits) {
         attempts = job.attempts,
         "executing job"
     );
-    simplixin_common::emit_trace(
-        "job.execute",
-        vec![
-            ("job.id", id.to_string()),
-            ("job.definition", definition.clone()),
-            ("job.workspace_id", format!("{:?}", job.workspace_id)),
-        ],
-    );
-
     match execute(state, &job).await {
         Ok(result) => {
             if let Err(err) = succeed(state, id, result).await {

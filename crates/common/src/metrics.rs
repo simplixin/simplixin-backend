@@ -112,23 +112,25 @@ fn normalize_path(path: &str) -> String {
 
 /// axum middleware that records the method, normalized path and status of every
 /// response. Uses the process-wide registry, so it needs no router state.
+#[tracing::instrument(name = "http.request", skip_all, fields(
+    otel.kind = "server",
+    http.method = tracing::field::Empty,
+    http.route = tracing::field::Empty,
+    http.status_code = tracing::field::Empty
+))]
 pub async fn track_http_metrics(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
     let method = request.method().clone();
     let path = request.uri().path().to_string();
+    let span = tracing::Span::current();
+    span.record("http.method", method.as_str());
+    span.record("http.route", path.as_str());
     let response = next.run(request).await;
     let status = response.status().as_u16();
+    span.record("http.status_code", status);
     metrics().record_http(method.as_str(), &path, status);
-    super::emit_trace(
-        "http.request",
-        vec![
-            ("http.method", method.to_string()),
-            ("http.route", path),
-            ("http.status_code", status.to_string()),
-        ],
-    );
     response
 }
 

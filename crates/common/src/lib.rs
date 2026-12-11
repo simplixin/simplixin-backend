@@ -22,4 +22,4 @@ pub fn init_crypto_provider() {
 }
 
 pub use metrics::{metrics, track_http_metrics};
-pub use telemetry::{emit_trace, init_telemetry};
+pub use telemetry::init_telemetry;

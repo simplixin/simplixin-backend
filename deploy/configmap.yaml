@@ -8,8 +8,8 @@ metadata:
 # objects are the cluster equivalent of the local .env file.
 data:
   # Public URLs
-  APP_BASE_URL: "https://api.simplixin.example.com"
-  CORS_ORIGINS: "https://app.simplixin.example.com"
+  APP_BASE_URL: "https://api.simplixin.com"
+  CORS_ORIGINS: "https://simplixin.com"
   ZERNIO_BASE_URL: "https://zernio.com/api/v1"
   RAG_SERVICE_URL: "http://rag:8001"
 
